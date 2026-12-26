@@ -1,5 +1,7 @@
 # FRF Race — web launch runbook
 
+> **Zero-spend release rule:** [Free Forever](docs/FREE-FOREVER.md) takes precedence over these optional hosting examples. Local/PWA/direct distribution is the default. Do not provision a host, database, store membership, domain, or paid service. Tag pushes validate but do not deploy; manual Vercel deployment additionally requires `FRF_ALLOW_FREE_DEPLOY=true` after verifying hard zero-spend controls. If those controls cannot be guaranteed, leave deployment disabled.
+
 Current release: **3.0.0** (see CHANGELOG.md). Tag releases as `v3.0.0` —
 the deploy workflow triggers on `v*` tags.
 
