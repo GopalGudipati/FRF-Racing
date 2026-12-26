@@ -1,0 +1,149 @@
+// FRF original procedural render assets. No downloads or licensed car designs.
+import * as THREE from './vendor/three.module.min.js';
+
+export const SPORT_SECTIONS = [
+  [-2.28, .73, .36, .68], [-2.16, .96, .24, .79], [-1.58, 1.03, .22, .88],
+  [-.75, .98, .23, .85], [.25, .94, .23, .78], [1.28, 1.02, .21, .83],
+  [2.03, .94, .22, .74], [2.45, .70, .27, .58], [2.56, .52, .34, .49],
+];
+export const MUSCLE_SECTIONS = [
+  [-2.46,.72,.35,.71],[-2.30,1.03,.25,.85],[-1.50,1.10,.23,.98],
+  [-.55,1.04,.23,.94],[.30,1.03,.23,.88],[1.45,1.10,.23,.93],
+  [2.36,1.02,.26,.84],[2.53,.78,.34,.69],
+];
+export const SPORT_CABIN = [[-1.65,.54,.65,.73],[-1.13,.77,.68,1.05],[-.57,.73,.71,1.33],[.24,.67,.71,1.31],[.83,.77,.68,.83]];
+export const MUSCLE_CABIN = [[-1.92,.68,.80,.88],[-1.55,.81,.80,1.18],[-1.10,.77,.82,1.45],[-.15,.76,.80,1.43],[.46,.84,.78,.89]];
+
+// Section-based curved shell. Closed caps and coherent outward winding.
+// Vertices run clockwise from the roof when viewed along +Z.
+export function loftGeometry(sections, sides = 16) {
+  const pos = [], indices = [];
+  for (const [z, width, bottom, top] of sections) {
+    for (let i=0; i<sides; i++) {
+      const a = i * Math.PI * 2 / sides;
+      const sn = Math.sin(a), cs = Math.cos(a);
+      pos.push(width * Math.sign(sn) * Math.pow(Math.abs(sn), .58),
+        (top+bottom)/2 + (top-bottom)/2 * Math.sign(cs) * Math.pow(Math.abs(cs), .72), z);
+    }
+  }
+  for (let j=0; j<sections.length-1; j++) for (let i=0; i<sides; i++) {
+    const a=j*sides+i, b=j*sides+(i+1)%sides;
+    indices.push(a,a+sides,b, b,a+sides,b+sides);
+  }
+  for (const j of [0, sections.length-1]) {
+    const [z,,bottom,top] = sections[j], c=pos.length/3;
+    pos.push(0,(bottom+top)/2,z);
+    for(let i=0;i<sides;i++) {
+      const a=j*sides+i,b=j*sides+(i+1)%sides;
+      if(j===0) indices.push(c,a,b); else indices.push(c,b,a);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(indices); g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+}
+
+// Decals follow each section's roof instead of hovering over the curved shell.
+export function roofStripeGeometry(sections, center, width) {
+  const pos=[], index=[];
+  for (const [z,w,b,t] of sections) for(const x of [center-width/2,center+width/2]){
+    const sin=Math.min(1,Math.pow(Math.abs(x)/w,1/.58));
+    const y=(t+b)/2+(t-b)/2*Math.pow(Math.sqrt(1-sin*sin),.72)+.007;
+    pos.push(x,y,z);
+  }
+  for(let i=0;i<sections.length-1;i++){const a=i*2;index.push(a,a+2,a+1,a+1,a+2,a+3);}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(index);g.computeVertexNormals();return g;
+}
+
+export function seededRandom(seed) {
+  let s=seed>>>0; return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0; return s/4294967296;};
+}
+export function roadTexture(seed=8172, size=256) {
+  const random=seededRandom(seed), data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const i=(y*size+x)*4;
+    const coarse=Math.sin(x*2*Math.PI/size*4)*Math.sin(y*2*Math.PI/size*5);
+    const v=Math.round(178+coarse*12+random()*44-(random()<.035?55:0));
+    data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;
+  }
+  const t=new THREE.DataTexture(data,size,size); t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
+}
+
+export function weatherSurface(weather) {
+  return weather==='rain' ? {roughness:.28,metalness:.23,envMapIntensity:.75}
+    : {roughness:.87,metalness:.035,envMapIntensity:.22};
+}
+
+// Original panorama: horizon haze, sun disc, broad highlight and layered
+// periodic cloud bands. Generated once per atmosphere, not per frame.
+export function panoramaTexture(skyHex, sunHex, weather, width=512, height=256) {
+  const base=new THREE.Color(skyHex), sun=new THREE.Color(sunHex);
+  const zen=base.clone().multiplyScalar(weather==='night'?.28:.45);
+  const horizon=base.clone().lerp(new THREE.Color(weather==='night'?0x293653:0xe4d2b5),.29);
+  const data=new Uint8Array(width*height*4);
+  const sunElev=weather==='dusk'?.13:weather==='night'?.40:.56;
+  const sunAz=.46;
+  const sx=Math.cos(sunElev)*Math.sin(sunAz),sy=Math.sin(sunElev),sz=Math.cos(sunElev)*Math.cos(sunAz);
+  const ground=new THREE.Color(0x292d31), c=new THREE.Color(),cloudColor=new THREE.Color(weather==='night'?0x7385ae:0xf5e7d6);
+  for(let y=0;y<height;y++){
+    const el=((y+.5)/height-.5)*Math.PI, h=Math.sin(el), co=Math.cos(el);
+    for(let x=0;x<width;x++){
+      const az=((x+.5)/width-.5)*Math.PI*2, dx=co*Math.sin(az),dz=co*Math.cos(az);
+      c.copy(horizon).lerp(zen,Math.pow(Math.max(0,h),.65));
+      if(h<0) c.copy(horizon).lerp(ground,Math.min(1,-h*1.9));
+      const dot=dx*sx+h*sy+dz*sz;
+      const glow=Math.pow(Math.max(0,dot),16)*(weather==='rain'?.10:weather==='night'?.12:.42);
+      const disc=Math.pow(Math.max(0,dot),1900)*(weather==='rain'?.1:.95);
+      c.lerp(sun,glow).lerp(sun,disc);
+      const shape=Math.sin(az*5+el*17)+.52*Math.sin(az*11-el*21)+.30*Math.sin(az*19+el*34);
+      const cloud=Math.max(0,Math.min(1,(shape-.65)*.60))*Math.max(0,1-Math.abs(h-.30)*3.4);
+      c.lerp(cloudColor,cloud*(weather==='rain'?.70:weather==='night'?.12:.36));
+      const i=(y*width+x)*4;
+      data[i]=Math.round(Math.min(1,c.r)*255);data[i+1]=Math.round(Math.min(1,c.g)*255);data[i+2]=Math.round(Math.min(1,c.b)*255);data[i+3]=255;
+    }
+  }
+  const t=new THREE.DataTexture(data,width,height);
+  t.mapping=THREE.EquirectangularReflectionMapping;t.magFilter=t.minFilter=THREE.LinearFilter;
+  t.needsUpdate=true;return t;
+}
+
+// Single spinning wheel face including six forged spokes. Color is per vertex,
+// avoiding four or more draw calls for every wheel in a full grid.
+export function wheelFaceGeometry(side) {
+  const positions=[], normals=[], colors=[];
+  const dark=new THREE.Color(0x252d39), metal=new THREE.Color(0xb0bdca);
+  const append=(source,color)=>{
+    const geo=source.index?source.toNonIndexed():source;
+    for(const v of geo.attributes.position.array)positions.push(v);
+    for(const v of geo.attributes.normal.array)normals.push(v);
+    for(let i=0;i<geo.attributes.position.count;i++)colors.push(color.r,color.g,color.b);
+    if(geo!==source)geo.dispose();source.dispose();
+  };
+  append(new THREE.CylinderGeometry(.287,.287,.022,24).rotateZ(Math.PI/2).translate(side*.166,0,0),dark);
+  append(new THREE.CylinderGeometry(.081,.081,.035,12).rotateZ(Math.PI/2).translate(side*.184,0,0),metal);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    append(new THREE.BoxGeometry(.035,.055,.18).rotateX(a).translate(side*.181,-Math.sin(a)*.167,Math.cos(a)*.167),metal);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.computeBoundingSphere();return g;
+}
+
+// Original repeatable facade atlas for the urban circuit.
+export function facadeTexture(size=128) {
+  const data=new Uint8Array(size*size*4),rand=seededRandom(192);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const tx=x%16,ty=y%16, window=tx>2&&tx<13&&ty>3&&ty<13;
+    const i=(y*size+x)*4, n=Math.floor(rand()*9);
+    data[i]=(window?75:145)+n;data[i+1]=(window?103:153)+n;data[i+2]=(window?128:166)+n;data[i+3]=255;
+  }
+  const t=new THREE.DataTexture(data,size,size);t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;
+}
