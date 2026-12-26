@@ -51,10 +51,13 @@ per-route files exceed the Hobby plan's 12-function deployment cap, and
 persistent WebSocket connection the authoritative race server needs, so on
 Vercel the client detects `*.vercel.app`, skips the race socket, and races
 offline against bots (matchmaking, profiles and results still work via the
-serverless API). To enable true online races later, run the Node deployment
-(Option A/B) anywhere persistent (a small VPS / Fly.io / Render) and set
-`localStorage.setItem('frf_ws_url', 'wss://YOUR-RACE-HOST/race')` in the
-browser console — the client will connect there using the Vercel lobby's raceId.
+serverless API). To enable true online races, deploy the Node race server on a persistent
+host (Fly.io or a VPS) and configure the deployment's regional race host so
+matchmaking tickets return the correct `server.host`. The client honors that
+ticket-provided host, including when the lobby/API runs on Vercel. For temporary
+manual testing, `localStorage.setItem('frf_ws_url', 'wss://YOUR-RACE-HOST/race')`
+can override the client URL. Do not use ephemeral tunnel URLs for production;
+they change and can expose a developer machine.
 
 ## Option B — Node directly (plain HTTP, dev/simple hosts)
 
