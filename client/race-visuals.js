@@ -45,14 +45,18 @@ export function loftGeometry(sections, sides = 16) {
 }
 
 // Decals follow each section's roof instead of hovering over the curved shell.
-export function roofStripeGeometry(sections, center, width) {
+export function roofStripeGeometry(sections, center, width, across=1) {
   const pos=[], index=[];
-  for (const [z,w,b,t] of sections) for(const x of [center-width/2,center+width/2]){
+  for (const [z,w,b,t] of sections) for(let j=0;j<=across;j++){
+    const x=center-width/2+width*j/across;
     const sin=Math.min(1,Math.pow(Math.abs(x)/w,1/.58));
-    const y=(t+b)/2+(t-b)/2*Math.pow(Math.sqrt(1-sin*sin),.72)+.007;
+    const y=(t+b)/2+(t-b)/2*Math.pow(Math.sqrt(1-sin*sin),.72)+.012;
     pos.push(x,y,z);
   }
-  for(let i=0;i<sections.length-1;i++){const a=i*2;index.push(a,a+2,a+1,a+1,a+2,a+3);}
+  for(let i=0;i<sections.length-1;i++)for(let j=0;j<across;j++){
+    const a=i*(across+1)+j,b=a+across+1;
+    index.push(a,b,a+1,a+1,b,b+1);
+  }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setIndex(index);g.computeVertexNormals();return g;
 }
@@ -146,4 +150,34 @@ export function facadeTexture(size=128) {
   }
   const t=new THREE.DataTexture(data,size,size);t.wrapS=t.wrapT=THREE.RepeatWrapping;
   t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;
+}
+
+// Refine the original silhouette along its length without changing its
+// extrema or vehicle dimensions; bounded monotone interpolation avoids
+// overshooting at the nose, rear and windscreen transitions.
+export function refineSections(sections,steps=4){
+  const out=[];
+  for(let i=0;i<sections.length-1;i++){
+    const a=sections[i],b=sections[i+1],p=sections[Math.max(0,i-1)],q=sections[Math.min(sections.length-1,i+2)];
+    for(let k=0;k<steps;k++){
+      const t=k/steps,t2=t*t,t3=t2*t,row=[a[0]+(b[0]-a[0])*t];
+      for(let j=1;j<4;j++){
+        const m0=(b[j]-p[j])*.5,m1=(q[j]-a[j])*.5;
+        const v=(2*t3-3*t2+1)*a[j]+(t3-2*t2+t)*m0+(-2*t3+3*t2)*b[j]+(t3-t2)*m1;
+        row.push(Math.max(Math.min(a[j],b[j]),Math.min(Math.max(a[j],b[j]),v)));
+      }
+      out.push(row);
+    }
+  }
+  out.push([...sections.at(-1)]);return out;
+}
+export function softLightTexture(size=64){
+  const data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const r=Math.hypot((x+.5-size/2)/(size/2),(y+.5-size/2)/(size/2));
+    const i=(y*size+x)*4;
+    data[i]=data[i+1]=data[i+2]=255;
+    data[i+3]=Math.round(255*Math.pow(Math.max(0,1-r),2.6));
+  }
+  const t=new THREE.DataTexture(data,size,size);t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
 }
