@@ -2535,7 +2535,6 @@ function escapeHtml(s) {
    with the exact same 8-driver field, so it is always playable. */
 let currentDefs = null;
 const PROD_API_BASE = 'https://frf-race.vercel.app';
-const PROD_RACE_WS_URL = 'wss://his-sessions-choice-thereby.trycloudflare.com/race'; // hosted race server (Cloudflare tunnel → local Node); update if the tunnel restarts
 function apiBase() {
   const saved = (localStorage.getItem('frf_api_url') || '').replace(/\/+$/, '');
   if (saved) return saved;
@@ -2558,9 +2557,12 @@ async function refreshToken() {
   return null;
 }
 
-async function apiFetch(path, opts = {}, timeoutMs = 6000, retried = false) { // 6s: cold-start SW/first-load latency can exceed 2.5s; dead APIs still fail instantly (conn refused)
+async function apiFetch(path, opts = {}, timeoutMs = null, retried = false) {
+  // Account endpoints can spend longer in cold browser/service-worker startup.
+  // Give auth requests room to finish; keep ordinary API calls on the shorter budget.
+  const requestTimeoutMs = timeoutMs ?? (path.startsWith('/api/v1/auth/') ? 20000 : 6000);
   const ctl = new AbortController();
-  const to = setTimeout(() => ctl.abort(), timeoutMs);
+  const to = setTimeout(() => ctl.abort(), requestTimeoutMs);
   // Guest bearer token (stored at sign-in) — the API requires it on
   // everything except auth/health/metrics. Guest-grade credential only.
   // On 401 (e.g. an expired JWT) refresh once and retry transparently.
@@ -2568,7 +2570,7 @@ async function apiFetch(path, opts = {}, timeoutMs = 6000, retried = false) { //
   try {
     const res = await fetch(apiBase() + path, { ...opts, signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}), ...(opts.headers || {}) } });
     if (res.status === 401 && !retried && !path.startsWith('/api/v1/auth/') && (await refreshToken())) {
-      return apiFetch(path, opts, timeoutMs, true);
+      return apiFetch(path, opts, requestTimeoutMs, true);
     }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return await res.json();
@@ -3436,10 +3438,8 @@ function raceWSUrl() {
   if (override) return override;
   const h = location.hostname;
   const isDevOrigin = (h === 'localhost' || h === '127.0.0.1') && !!location.port;
-  // Off-dev origins (production/static/file) prefer the hosted race server.
-  if (!isDevOrigin && PROD_RACE_WS_URL) return PROD_RACE_WS_URL;
   // Vercel serverless cannot host the persistent WebSocket race server:
-  // skip straight to the offline race there (API/matchmaking still work).
+  // skip straight to the offline race there unless a host is explicitly configured.
   if (h.endsWith('vercel.app')) return null;
   // Prefer the race host our ticket was issued by (correct ws/wss + instance
   // when API instances sit behind a balancer); falls back to this origin.
