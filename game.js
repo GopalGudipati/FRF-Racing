@@ -3438,12 +3438,12 @@ function raceWSUrl() {
   if (override) return override;
   const h = location.hostname;
   const isDevOrigin = (h === 'localhost' || h === '127.0.0.1') && !!location.port;
-  // Vercel serverless cannot host the persistent WebSocket race server:
-  // skip straight to the offline race there unless a host is explicitly configured.
-  if (h.endsWith('vercel.app')) return null;
   // Prefer the race host our ticket was issued by (correct ws/wss + instance
-  // when API instances sit behind a balancer); falls back to this origin.
+  // when API instances sit behind a balancer), including on Vercel.
   if (state.session && state.session.wsUrl) return state.session.wsUrl;
+  // Vercel serverless cannot host the persistent WebSocket race server itself.
+  // Without a ticket-provided or explicit host, use the offline race there.
+  if (h.endsWith('vercel.app')) return null;
   return apiBase().replace(/^http/, 'ws') + '/race';
 }
 function sendJoin(inst) {
