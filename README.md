@@ -2,7 +2,7 @@
 
 **Same car. Same track. Skill decides everything.**
 
-A fast, free 3D arcade racer that runs in your browser and on mobile — no ads, no pay-to-win, and every player drives the **identical car** (you only pick the colour). Race solo against five bots, chase your own ghost in Time Trial, or register a free account and race real friends online.
+A fast, free 3D arcade racer that runs in your browser and on mobile — no ads, no pay-to-win, and every player has **identical driving performance** (cosmetic bodies and colours do not change physics). Race solo against five bots, chase your own ghost in Time Trial, or register a free account and race real friends online.
 
 **▶ Play now:** https://frf-race.vercel.app · **Version:** 3.0.0
 
@@ -34,7 +34,7 @@ A fast, free 3D arcade racer that runs in your browser and on mobile — no ads,
 
 Open **[https://frf-race.vercel.app](https://frf-race.vercel.app)** in any modern browser — phone, tablet, PC or laptop. No account needed for offline play.
 
-You can also **install it like an app**: in your browser menu choose *Install app* / *Add to Home Screen* (it's a PWA and works offline against bots once loaded).
+You can also **install it like an app**: in your browser menu choose *Install app* / *Add to Home Screen* (it's a PWA and works offline against bots after its first successful online installation and shell cache).
 
 ## 📱 Mobile app (Android & iOS)
 
@@ -46,7 +46,7 @@ The mobile apps are a native shell (Capacitor) around the same game — identica
 ## 🎮 How to play
 
 1. Pick your **driver name** and **car colour**, a **track** and a **mode**.
-2. Press **FIND RACE ▸** — 3·2·1·GO!
+2. Press **SOLO RACE ▸** to race immediately with no account or matchmaking, or **FIND RACE ▸** for online play. Solo results are stored on the device. Choose Rookie, Standard or Expert practice AI; online competition is unchanged. Time Trial has no AI opponents.
 3. Follow the checkpoints, hit the pads, and don't get too friendly with the barriers.
 
 **Controls**
@@ -109,7 +109,7 @@ Online racing requires a **free registered account** (email + password) — gues
 **You need:** [Node.js](https://nodejs.org) 20+ (that's all for local play).
 
 ```powershell
-git clone https://github.com/GOPAL715/FRF-Racing.git
+git clone https://github.com/GopalGudipati/FRF-Racing.git
 cd FRF-Racing
 npm install
 npm start            # game + API on http://localhost:3000

@@ -1040,6 +1040,20 @@ async function main() {
     const iconRes = await fetch(base + '/icon.svg');
     assert(iconRes.status === 200 && (iconRes.headers.get('content-type') || '').includes('image/svg+xml'), 'svg icon served');
 
+    // Public static distribution is an explicit allowlist. These project
+    // paths must never expose credentials, stored data or server sources.
+    for (const pathname of ['/.env', '/.env.example', '/.git/config', '/server/data.json',
+      '/api/_lib/store.js', '/package-lock.json', '/node_modules/pg/package.json',
+      '/client%2f..%2f.env', '/%E0%A4%A', '/%2e%2e%2f.env']) {
+      const res = await fetch(base + pathname);
+      assert(res.status === 404, 'private or malformed static path not served: ' + pathname);
+    }
+    const head = await fetch(base + '/game.js', { method: 'HEAD' });
+    assert(head.status === 200 && (await head.text()) === '', 'public game asset supports HEAD');
+    for (const pathname of ['/client/trackdefs.js', '/style.css', '/privacy.html', '/terms.html']) {
+      assert((await fetch(base + pathname)).status === 200, 'public game asset remains accessible: ' + pathname);
+    }
+
     console.log('\nALL API TESTS PASSED');
   } finally {
     server.close();

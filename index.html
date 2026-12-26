@@ -141,6 +141,14 @@
           </label>
         </div>
 
+        <label class="fld">PRACTICE AI
+          <select id="practiceDifficulty">
+            <option value="rookie">Rookie</option>
+            <option value="standard" selected>Standard</option>
+            <option value="expert">Expert</option>
+          </select>
+        </label>
+
         <div class="fld">PRIVATE ROOM CODE <span class="fld-note">(optional — race friends)</span>
           <div class="room-row">
             <input id="roomCode" type="text" maxlength="8" autocomplete="off" placeholder="e.g. AB12CD">
@@ -249,8 +257,11 @@
       </div>
 
       <div class="menu-cta">
-        <button id="findRaceBtn" class="primary-btn">FIND RACE ▸</button>
-        <div id="onlineStatus">Ready — press FIND RACE to play online.</div>
+        <div class="race-actions">
+          <button id="practiceBtn" class="primary-btn">SOLO RACE ▸</button>
+          <button id="findRaceBtn" class="ghost-btn">FIND RACE ▸</button>
+        </div>
+        <div id="onlineStatus" aria-live="polite">Solo: no account needed. Find race: online multiplayer.</div>
       </div>
     </div>
   </div>

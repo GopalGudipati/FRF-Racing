@@ -13,3 +13,13 @@ export const TRACK_DEFS = [
   { id: 'ice', name: 'Glacier GP', grip: 0.62, apron: 0xcfe0ea, road: 0x39434e, palette: { sky: 0xbfe0f2, fog: [70, 260], ground: 0xe8f1f5, sun: 0xeaf4ff, sunI: 1.7, hemiI: 0.85 }, points: [[0, 120], [70, 100], [115, 45], [95, -25], [110, -85], [40, -115], [-30, -100], [-85, -115], [-115, -60], [-80, -5], [-115, 55], [-70, 105], [-25, 118]] },
   { id: 'city', name: 'City GP', apron: 0x565d68, road: 0x2f333b, palette: { sky: 0x2e3a5c, fog: [70, 260], ground: 0x3a3f4a, sun: 0xffc98a, sunI: 1.3, hemiI: 0.55 }, points: [[0, 125], [80, 125], [120, 80], [120, 20], [80, -20], [120, -70], [70, -120], [0, -95], [-70, -120], [-120, -70], [-80, -20], [-120, 20], [-120, 80], [-80, 125]] },
 ];
+
+// Offline practice only: difficulty changes rival pace, never player physics
+// or the authoritative online field. Standard preserves the original pace.
+const PRACTICE_PACE = Object.freeze({ rookie: 0.82, standard: 1, expert: 1.16 });
+export function normalizePracticeDifficulty(value) {
+  return Object.hasOwn(PRACTICE_PACE, value) ? value : 'standard';
+}
+export function practiceBotSkill(index, difficulty = 'standard') {
+  return (21.5 + (index % 4) * 1.4 + (index === 0 ? 1 : 0)) * PRACTICE_PACE[normalizePracticeDifficulty(difficulty)];
+}

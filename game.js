@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACK_DEFS, CAR_COLORS, BOT_NAMES } from './client/trackdefs.js';
+import { TRACK_DEFS, CAR_COLORS, BOT_NAMES, normalizePracticeDifficulty, practiceBotSkill } from './client/trackdefs.js';
 
 /* ============================== FRF Race — web client ==============================
    Same car for everyone (color choice only), circuit/sprint/stunt/survival modes,
@@ -23,7 +23,7 @@ const el = {};
 const DOM_IDS = ['game-container', 'loadError', 'hud', 'menu', 'results', 'pauseMenu', 'banner', 'countdown',
   'posBig', 'lapTxt', 'timeTxt', 'cpTxt', 'lapTimeRow', 'lapTimeTxt', 'elimRow', 'elimTxt', 'standingsBox', 'speedTxt', 'stuntTxt', 'stuntBox', 'fxBoost', 'fxShield', 'fxHandle', 'chatFeed', 'chatBar', 'chatBtn',
   'wrongWay', 'minimap', 'modeTxt', 'boostFx', 'resultsTitle', 'resultsSummary', 'resultSaved', 'onlineStatus',
-  'findRaceBtn', 'trackSelect', 'weatherSelect', 'lapsSelect', 'regionSelect', 'nameInput', 'swatches', 'lobbyList',
+  'findRaceBtn', 'practiceBtn', 'practiceDifficulty', 'trackSelect', 'weatherSelect', 'lapsSelect', 'regionSelect', 'nameInput', 'swatches', 'lobbyList',
   'helpBtn', 'helpPanel', 'historyBtn', 'historyBox', 'resumeBtn', 'restartBtn', 'quitBtn', 'againBtn', 'rematchBtn', 'rematchStatus',
   'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
 function cacheDom() {
@@ -969,11 +969,11 @@ function rankForLevel(level) {
 }
 function saveGarageLocal() { try { localStorage.setItem('frf_garage', JSON.stringify(garage)); } catch (e) {} }
 
-function defaultDefs() {
+function defaultDefs(difficulty = 'standard') {
   const defs = [{ name: state.playerName || 'You', color: state.playerColor, isPlayer: true, skill: 0, lane: 2.6, decal: garage.decal, accent: garage.accent, car: garage.car }];
   BOT_NAMES.forEach((n, i) => defs.push({
     name: n, color: CAR_COLORS[(i + 1) % CAR_COLORS.length], isPlayer: false,
-    skill: 21.5 + (i % 4) * 1.4 + (i === 0 ? 1.0 : 0), lane: [-3.4, 3.2, -1.2, 4.2, 0.4, -4.4, 1.8][i], phase: i * 1.7,
+    skill: practiceBotSkill(i, difficulty), lane: [-3.4, 3.2, -1.2, 4.2, 0.4, -4.4, 1.8][i], phase: i * 1.7,
     car: i % 2 ? 'muscle' : 'sport',
   }));
   // Ensure distinct from player color
@@ -1302,9 +1302,10 @@ function beep(freq = 440, dur = 0.12, vol = 0.16, type = 'square') {
   } catch (e) {}
 }
 /* Persisted settings (localStorage): quality cap, default camera, mute. */
-const settings = { quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1 };
+const settings = { practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1 };
 function loadSettings() {
   try { Object.assign(settings, JSON.parse(localStorage.getItem('frf_settings') || '{}')); } catch (e) {}
+  settings.practiceDifficulty = normalizePracticeDifficulty(settings.practiceDifficulty);
   if (['auto', 'high', 'balanced', 'low'].includes(settings.quality)) applyQualitySetting();
   state.muted = !!settings.muted;
   camMode = clamp(parseInt(settings.cam, 10) || 0, 0, CAM_NAMES.length - 1);
@@ -1424,7 +1425,7 @@ function startRace() {
   elimNextAt = 20; // elimination mode: first elimination at raceTime 20s
   nextBotChatAt = 18; // offline ambient bot chat
   applyAtmosphere(); // room weather (welcome) may differ from the menu choice
-  buildRacers(currentDefs);
+  buildRacers(state.mode === 'timetrial' ? currentDefs.filter(def => def.isPlayer) : currentDefs);
   if (state.mode === 'timetrial') {
     // Solo against the clock: no field, no server — drop any stale socket.
     intentionalClose = true; reconnecting = false; clearTimeout(reconnectTimer);
@@ -1488,6 +1489,7 @@ function resumeGame() {
   clock.getDelta(); // discard paused time
 }
 function quitToMenu() {
+  state.session = null; state._localPractice = false; state._careerRound = null; state._cupHeat = null;
   intentionalClose = true; reconnecting = false; clearTimeout(reconnectTimer);
   if (ws) { state.online = false; try { ws.close(); } catch (e) {} ws = null; }
   // intentionalClose stays true until the next connectRaceWS() — the close event is async
@@ -2689,7 +2691,7 @@ async function findRaceOnline() {
     return true;
   } catch (e) {
     btn.disabled = false;
-    setStatus('API server unreachable — running an offline practice lobby with 7 rivals.' + ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? ' (Start it with: node server/server.js)' : ''));
+    setStatus('API server unreachable — running an offline practice lobby with 5 rivals.' + ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? ' (Start it with: node server/server.js)' : ''));
     currentDefs = defaultDefs();
     renderLobby(currentDefs);
     return false;
@@ -2713,6 +2715,11 @@ async function submitResult(rows, myTime) {
   const sessionRaceId = state.session && state.session.raceId ? (state.session.resultRaceId || state.session.raceId) : null;
   const raceIdForPost = sessionRaceId || (hasIdentity ? 'offline_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) : null);
   const submitPlayerId = (state.session && state.session.playerId) || storedPid;
+  if (state._localPractice) {
+    saveLocalHistory(record);
+    note.textContent = '✔ Solo result saved on this device.';
+    return;
+  }
   if (raceIdForPost && submitPlayerId) {
     try {
       await apiFetch('/api/v1/races/' + raceIdForPost + '/results', {
@@ -3703,8 +3710,8 @@ function sendInputs() {
 /** Start a brand-new race (Race Again / Restart): a finished room can't be
  *  reused, so close it, run matchmaking again, connect to a fresh room, race. */
 async function relaunchRace() {
-  if (state.mode === 'timetrial') {
-    // Time Trial is local-only: restart in place, never touch matchmaking.
+  if (state.mode === 'timetrial' || state._localPractice) {
+    // Explicit solo races restart in place, never touch matchmaking.
     intentionalClose = true; reconnecting = false; clearTimeout(reconnectTimer);
     if (ws) { try { ws.close(); } catch (e) {} ws = null; }
     state.online = false; pendingOnlineRace = false;
@@ -3763,8 +3770,32 @@ function buildSwatches() {
   });
 }
 
+function startLocalPractice() {
+  state.playerName = el.nameInput.value.trim() || 'You';
+  saveLastRace();
+  state.session = null; state._roomCode = null; state._spectator = false;
+  state._careerRound = null; state._cupHeat = null; state._localPractice = true;
+  intentionalClose = true; reconnecting = false; clearTimeout(reconnectTimer);
+  try { ws && ws.close(); } catch (e) {}
+  ws = null; state.online = false; pendingOnlineRace = false;
+  clearRemoteCars(); lastSnapshot = null; serverId = null;
+  currentDefs = defaultDefs(settings.practiceDifficulty);
+  renderLobby(currentDefs);
+  el.onlineStatus.textContent = 'Solo race — results saved on this device.';
+  startRace();
+}
+
 function wireMenu() {
   buildSwatches();
+  let launchPending = false;
+  el.practiceDifficulty.value = settings.practiceDifficulty;
+  el.practiceDifficulty.addEventListener('change', () => {
+    settings.practiceDifficulty = normalizePracticeDifficulty(el.practiceDifficulty.value);
+    saveSettings();
+  });
+  el.practiceBtn.addEventListener('click', () => {
+    if (!launchPending && state.raceState === 'menu') startLocalPractice();
+  });
   document.querySelectorAll('.mode-card').forEach(card => {
     card.addEventListener('click', () => {
       document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('selected'));
@@ -3791,12 +3822,13 @@ function wireMenu() {
     currentDefs = defaultDefs(); renderLobby(currentDefs);
   });
   $('findRaceBtn').addEventListener('click', async () => {
+    if (launchPending || state.raceState !== 'menu') return;
+    state._localPractice = false;
     state.playerName = $('nameInput').value.trim() || 'You';
     saveLastRace(); // remember this setup for the next session
     if (state.mode === 'timetrial') {
       // Local-only mode: no matchmaking, no race server, best time on device.
-      currentDefs = defaultDefs(); renderLobby(currentDefs);
-      startRace();
+      startLocalPractice();
       return;
     }
     // Multiplayer gate: online racing needs a registered account (email).
@@ -3808,13 +3840,17 @@ function wireMenu() {
         if (el.loginEmail) el.loginEmail.focus();
         return;
       }
-      currentDefs = defaultDefs(); renderLobby(currentDefs);
-      startRace();
+      startLocalPractice();
       return;
     }
-    await findRaceOnline();
-    await connectRaceWS(); // true once the race server starts the countdown; false = offline fallback
-    startRace();
+    launchPending = true; el.practiceBtn.disabled = true;
+    try {
+      await findRaceOnline();
+      await connectRaceWS(); // true once the race server starts the countdown; false = offline fallback
+      startRace();
+    } finally {
+      launchPending = false; el.practiceBtn.disabled = false;
+    }
   });
   $('helpBtn').addEventListener('click', () => $('helpPanel').classList.toggle('hidden'));
   $('historyBtn').addEventListener('click', showHistory);
@@ -4204,7 +4240,7 @@ try {
       penalty: penaltySeconds,
       fx: { boost: Math.max(0, player.fx.boostEnd - state.raceTime), shield: Math.max(0, player.fx.shieldEnd - state.raceTime), grip: Math.max(0, player.fx.handlingEnd - state.raceTime) },
       state: state.raceState, countdownT: +state.countdownT.toFixed(2), hudFrame, trackLen, camMode, camZoom, kbLeft: !!kb.left, kbGas: !!kb.gas, engineOn: !!engineOsc, musicOn: !!musicTimer, photo: !!state._photo, careerRound: state._careerRound ?? null, careerPts: loadCareer().points.You || 0, lastRace: loadLastRace(), director: !!state._director, cupHeat: state._cupHeat ?? null, cupPts: loadCup().points.You || 0, weather: state.weather, editorPoints: editorPoints.length, driftScore: player.driftScore || 0, pursuitTags: state._pursuitTags || 0, playerTagged: !!player.tagged, botsTagged: racers.filter(r => r.tagged).length, padConnected: pad.connected, padLeft: pad.left, padGas: pad.gas, sparksActive: sparks ? sparks.life.reduce((n, l) => n + (l > 0 ? 1 : 0), 0) : 0, oppArrows: oppArrowCount, chatCount,
-      online: state.online, reconnecting, lag: LAG_MS, track: state.trackId, mode: state.mode, spectator: !!state._spectator, specTarget: state._specTargetId || null, elimCount: racers.filter(r => r.eliminated).length, raceId: state.session ? state.session.raceId : null, ghostActive: !!(ghost && ghost.grp.visible), ghostSamples: ghost ? ghost.samples.length : 0, remoteHist: [...remoteCars.values()].reduce((n, e) => n + (e.hist ? e.hist.length : 0), 0), ttBest: parseFloat(localStorage.getItem('frf_best_' + state.trackId + '_' + getLaps()) || '0') || null, ttBestLap: parseFloat(localStorage.getItem('frf_bestlap_' + state.trackId + '_' + getLaps()) || '0') || null, lastSplit, remotes: remoteCars.size, serverDelta: +lastServerDelta.toFixed(2),
+      online: state.online, localPractice: !!state._localPractice, botCount: racers.filter(r => !r.isPlayer).length, botPaces: racers.filter(r => !r.isPlayer).map(r => r.def.skill), reconnecting, lag: LAG_MS, track: state.trackId, mode: state.mode, spectator: !!state._spectator, specTarget: state._specTargetId || null, elimCount: racers.filter(r => r.eliminated).length, raceId: state.session ? state.session.raceId : null, ghostActive: !!(ghost && ghost.grp.visible), ghostSamples: ghost ? ghost.samples.length : 0, remoteHist: [...remoteCars.values()].reduce((n, e) => n + (e.hist ? e.hist.length : 0), 0), ttBest: parseFloat(localStorage.getItem('frf_best_' + state.trackId + '_' + getLaps()) || '0') || null, ttBestLap: parseFloat(localStorage.getItem('frf_bestlap_' + state.trackId + '_' + getLaps()) || '0') || null, lastSplit, remotes: remoteCars.size, serverDelta: +lastServerDelta.toFixed(2),
       snapPlace: lastSnapshot ? (lastSnapshot.racers.find(r => r.id === serverId) || {}).place : undefined,
       idx: player.lastIdx,
       perf: { qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
