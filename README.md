@@ -4,7 +4,7 @@
 
 A fast, free 3D arcade racer that runs in your browser and on mobile — no ads, no pay-to-win, and every player drives the **identical car** (you only pick the colour). Race solo against five bots, chase your own ghost in Time Trial, or register a free account and race real friends online.
 
-**▶ Play now:** https://frf-race.vercel.app · **Version:** 3.0.0 · **License:** see [CHANGELOG.md](CHANGELOG.md)
+**▶ Play now:** https://frf-race.vercel.app · **Version:** 3.0.0
 
 <p align="center">
   <img src="docs/img/menu.png" width="32%" alt="FRF Race main menu">
@@ -102,7 +102,7 @@ Online racing requires a **free registered account** (email + password) — gues
 
 **Also available:** 👥 watch live races (**👀 Watch races** — spectate with a director camera), 🏁 **Clubs** (create/join with a TAG, club leaderboards), 🏆 track leaderboards with period filters (24 h / 7 d / 30 d), and a preset quick-chat.
 
-> **Current status note:** the public website's API (accounts, codes, chat, leaderboards) is live, but the live race *host* is being moved to dedicated regional servers (Fly.io template ready in [fly.toml](fly.toml)). Until that host is deployed, races from the public site gracefully fall back to bots so the game is always playable. Running the server yourself (next section) gives you real friend-vs-friend racing today.
+> **Current status note:** the public website's API (accounts, codes, chat, leaderboards) is live. Public real-time racing is not available until a persistent WebSocket race host is deployed and configured. The client does not rely on an ephemeral tunnel URL; until a stable host is configured, races fall back to bots. The Fly.io template is in [fly.toml](fly.toml). Running the server yourself (next section) gives you real friend-vs-friend racing today.
 
 ## 🛠️ Run it on your own machine
 
