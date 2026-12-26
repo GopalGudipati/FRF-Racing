@@ -51,6 +51,8 @@ The mobile apps are a native shell (Capacitor) around the same game — identica
 2. Press **SOLO RACE ▸** to race immediately with no account or matchmaking, or **FIND RACE ▸** for online play. Solo results are stored on the device. Choose Rookie, Standard or Expert practice AI; online competition is unchanged. Time Trial has no AI opponents.
 3. Follow the checkpoints, hit the pads, and don't get too friendly with the barriers.
 
+**Cinematic animation:** FRF's procedural drift smoke, twin boost trails, smoothly animated brake lights, speed-reactive camera, streaked rain and countdown effects are render-only. Settings → Race Motion → Reduced motion removes the extra screen motion and particles; the default respects the system preference. Lower graphics tiers emit fewer particles.
+
 **Controls**
 
 | Action | Keyboard | Touch (mobile) | Gamepad |

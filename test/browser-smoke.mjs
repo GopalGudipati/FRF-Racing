@@ -97,6 +97,7 @@ try {
   };
 
   await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
 
   // Boot: lobby rendered (bundled three.js loaded, cacheDom/buildTrack ran)
@@ -130,6 +131,44 @@ try {
   await evalJs("document.getElementById('restartBtn').click(); 'restart-solo'");
   const soloRestart = JSON.parse(await evalJs("JSON.stringify({ local:window.__frfDebug().localPractice, raceId:window.__frfDebug().raceId, bots:window.__frfDebug().botCount })"));
   if (!soloRestart.local || soloRestart.raceId || soloRestart.bots !== 5) fail('solo restart entered matchmaking');
+  // Verify original race motion is connected to actual driving, not just a
+  // setting or a mock. The existing debug seek/autopilot hooks avoid a full lap.
+  await evalJs(`(() => {
+    const select = document.getElementById('motionSelect');
+    select.value = 'auto'; select.dispatchEvent(new Event('change'));
+    return 'motion-auto';
+  })()`);
+  let motionRacing = false;
+  for (let i = 0; i < 50; i++) {
+    if (await evalJs("window.__frfDebug().state === 'racing'")) { motionRacing = true; break; }
+    await sleep(500);
+  }
+  if (!motionRacing) fail('motion test never reached racing');
+  await evalJs("window.__frfSeek(0); window.__frfAutoDrive(true); window.dispatchEvent(new KeyboardEvent('keydown', { code:'Space', bubbles:true })); 'motion-drive'");
+  let smokeVisible = false;
+  for (let i = 0; i < 50; i++) {
+    if (await evalJs("window.__frfDebug().motion.particles > 0")) { smokeVisible = true; break; }
+    await sleep(400);
+  }
+  if (!smokeVisible) fail('driving/drifting never activated procedural particles: ' + await evalJs("JSON.stringify(window.__frfDebug().motion)"));
+  await evalJs("window.__frfAutoDrive(false); window.dispatchEvent(new KeyboardEvent('keyup', { code:'Space', bubbles:true })); window.dispatchEvent(new KeyboardEvent('keyup', { code:'KeyW', bubbles:true })); window.dispatchEvent(new KeyboardEvent('keydown', { code:'KeyS', bubbles:true })); 'motion-brake'");
+  let brakeVisible = false;
+  for (let i = 0; i < 20; i++) {
+    if (await evalJs("window.__frfDebug().motion.brakeGlow > 0.1")) { brakeVisible = true; break; }
+    await sleep(300);
+  }
+  if (!brakeVisible) fail('brake lights failed to animate');
+  await evalJs(`(() => {
+    window.dispatchEvent(new KeyboardEvent('keyup', { code:'KeyS', bubbles:true }));
+    const select = document.getElementById('motionSelect');
+    select.value = 'reduced'; select.dispatchEvent(new Event('change'));
+    return 'motion-reduced';
+  })()`);
+  const reduced = JSON.parse(await evalJs("JSON.stringify({ reduced: window.__frfDebug().motion.reduced, particles: window.__frfDebug().motion.particles, classSet: document.body.classList.contains('motion-reduced'), persisted: JSON.parse(localStorage.getItem('frf_settings')).motion })"));
+  if (!reduced.reduced || reduced.particles !== 0 || !reduced.classSet || reduced.persisted !== 'reduced') fail('reduced motion did not disable and clear the effects');
+  await evalJs(`(() => { const select = document.getElementById('motionSelect'); select.value = 'auto'; select.dispatchEvent(new Event('change')); return 'motion-restored'; })()`);
+  console.log('Cinematic driving particles, brake animation and reduced-motion preference: passed.');
+
   await evalJs("document.getElementById('quitBtn').click(); document.querySelector('[data-mode=\"timetrial\"]').click(); document.getElementById('practiceBtn').click(); 'solo-tt'");
   const ttField = JSON.parse(await evalJs("JSON.stringify({ local:window.__frfDebug().localPractice, bots:window.__frfDebug().botCount, online:window.__frfDebug().online })"));
   if (!ttField.local || ttField.bots !== 0 || ttField.online) fail('time trial spawned opponents');

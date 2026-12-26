@@ -321,3 +321,30 @@ body.photo-mode #hudPauseBtn { display:none; }
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
   .primary-btn::after { display:none; }
 }
+
+/* FRF cinematic layer: original edge streaks, not another game's artwork.
+   No transforms on the HUD itself; clear center and no pointer interception. */
+#motionFx { position:absolute; inset:0; z-index:0; pointer-events:none; opacity:0;
+  overflow:hidden; transition:opacity .28s ease-out; }
+#motionFx::before { content:""; position:absolute; inset:-12%;
+  background:repeating-conic-gradient(from 17deg at 50% 45%, transparent 0deg 7deg, rgba(195,233,255,.8) 7.15deg 7.4deg, transparent 7.6deg 16deg);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 45%, transparent 0% 53%, rgba(0,0,0,.12) 66%, #000 100%);
+  mask-image:radial-gradient(ellipse at 50% 45%, transparent 0% 53%, rgba(0,0,0,.12) 66%, #000 100%);
+}
+#motionFx[data-level="fast"] { opacity:.12; }
+#motionFx[data-level="boost"] { opacity:.33; }
+#motionFx[data-level="boost"]::before { animation:frf-velocity .85s ease-in-out infinite alternate; }
+@keyframes frf-velocity { from { transform:scale(1); } to { transform:scale(1.12); } }
+#countdown::before { content:""; position:absolute; pointer-events:none; inset:-.07em -.23em;
+  border:2px solid rgba(255,208,105,.65); border-radius:50%; opacity:0; }
+#countdown.pop::before { animation:frf-grid-pulse .55s ease-out both; }
+#countdown.go::before { border-color:rgba(125,255,154,.8); }
+@keyframes frf-grid-pulse { 0% { transform:scale(.76); opacity:.8; } 100% { transform:scale(1.45); opacity:0; } }
+#speedTxt { transition:color .2s ease, text-shadow .2s ease; }
+#speedTxt.hot { text-shadow:0 0 18px rgba(255,210,63,.42); }
+body.photo-mode #motionFx, body.motion-reduced #motionFx, body.motion-reduced #boostFx, body.motion-reduced #hitFlash { display:none; }
+body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::after {
+  animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important;
+}
+body.motion-reduced #countdown::before, body.motion-reduced .primary-btn::after { display:none; }
+@media (prefers-reduced-motion: reduce) { #motionFx, #countdown::before { display:none; } }
