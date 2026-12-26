@@ -36,6 +36,8 @@ Open **[https://frf-race.vercel.app](https://frf-race.vercel.app)** in any moder
 
 You can also **install it like an app**: in your browser menu choose *Install app* / *Add to Home Screen* (it's a PWA and works offline against bots after its first successful online installation and shell cache).
 
+The pinned Three.js engine is included in the game distribution (MIT; see [third-party notices](client/vendor/THREE-LICENSE.txt)). There is no runtime CDN request for rendering. An already-installed browser PWA still needs its initial online cache; packaged builds can load the engine directly.
+
 ## 📱 Mobile app (Android & iOS)
 
 The mobile apps are a native shell (Capacitor) around the same game — identical gameplay, touch controls, and accounts.
@@ -219,7 +221,7 @@ npm run mobile:android:debug
 
 **Do my account/results persist on the public site?** Local/Docker runs persist via JSON/PostgreSQL+Redis. On the public Vercel deployment, persistence requires Redis to be attached (see [DEPLOY.md](DEPLOY.md)) — until then, serverless instances are memory-only and data can reset on redeploy. Your on-device best times/ghost always persist locally.
 
-**The game is black/blank on `file://`.** Browsers block module/CDN imports from local files — serve it over HTTP (`npm start`).
+**The game is black/blank on `file://`.** Browsers block module imports from local files — serve it over HTTP (`npm start`).
 
 **I see a portrait hint bar.** Purely informational — portrait play is fully supported; rotate to landscape for the wide view.
 

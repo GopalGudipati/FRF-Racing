@@ -1,10 +1,9 @@
 /* FRF Race: versioned offline game shell. Never cache API responses or
    unrelated same-origin files. Bump CACHE_VERSION whenever shell files change. */
 const CACHE_PREFIX = 'frf-shell-';
-const CACHE_VERSION = CACHE_PREFIX + 'v5';
-const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const CACHE_VERSION = CACHE_PREFIX + 'v6';
 const SHELL = ['./', './index.html', './game.js', './client/trackdefs.js', './style.css',
-  './manifest.webmanifest', './icon.svg', './privacy.html', './terms.html', THREE_CDN];
+  './manifest.webmanifest', './icon.svg', './privacy.html', './terms.html', './client/vendor/three.module.min.js', './client/vendor/THREE-LICENSE.txt'];
 const SHELL_URLS = new Set(SHELL.map(item => new URL(item, self.registration.scope).href));
 
 self.addEventListener('install', ev => {
