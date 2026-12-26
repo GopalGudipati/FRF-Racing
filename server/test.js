@@ -1050,7 +1050,7 @@ async function main() {
     }
     const head = await fetch(base + '/game.js', { method: 'HEAD' });
     assert(head.status === 200 && (await head.text()) === '', 'public game asset supports HEAD');
-    for (const pathname of ['/client/trackdefs.js', '/style.css', '/privacy.html', '/terms.html']) {
+    for (const pathname of ['/client/trackdefs.js', '/style.css', '/privacy.html', '/terms.html', '/client/vendor/three.module.min.js', '/client/vendor/THREE-LICENSE.txt']) {
       assert((await fetch(base + pathname)).status === 200, 'public game asset remains accessible: ' + pathname);
     }
 

@@ -53,6 +53,7 @@ const PUBLIC_GAME_FILES = new Set([
   'index.html', 'game.js', 'style.css', 'sw.js', 'manifest.webmanifest',
   'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js',
   'assets/icon.png', 'assets/splash.png',
+  'client/vendor/three.module.min.js', 'client/vendor/THREE-LICENSE.txt',
 ]);
 const BOT_NAMES = ['Vex', 'Nova', 'Blaze', 'Riko', 'Talon', 'Mira', 'Juno'];
 const BOT_COLORS = ['#2e7bff', '#ff2e4d', '#2ee66b', '#b44dff', '#22d3ee', '#f5f5f5', '#ff6ec7'];
@@ -971,7 +972,7 @@ function createServer(opts = {}) {
       fs.readFile(file, (err, data) => {
         if (err) { res.writeHead(404); return res.end('not found'); }
         const ext = path.extname(file).toLowerCase();
-        const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' }[ext] || 'application/octet-stream';
+        const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' }[ext] || 'application/octet-stream';
         // ETag revalidation (Cache-Control stays no-cache: browsers revalidate
         // every load so deploys land instantly, but unchanged files cost a
         // 304 instead of a full re-download) + gzip for larger text assets.

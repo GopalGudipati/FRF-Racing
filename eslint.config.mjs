@@ -6,7 +6,7 @@
 import globals from 'globals';
 
 export default [
-  { ignores: ['www/**', 'android/**', 'ios/**', 'node_modules/**'] },
+  { ignores: ['www/**', 'android/**', 'ios/**', 'node_modules/**', 'client/vendor/**'] },
   {
     files: ['game.js', 'client/**/*.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser } },

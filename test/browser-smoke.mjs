@@ -23,7 +23,7 @@ const edgeExe = EDGE_CANDIDATES.find(p => p === 'msedge' || existsSync(p)) || ED
 const edgeProbe = spawnSync(edgeExe, ['--version'], { timeout: 10000 });
 if (edgeProbe.error || edgeProbe.status !== 0) {
   console.log('SKIP: no runnable Edge/Chromium binary found (set FRF_EDGE to override) — browser smoke not run');
-  process.exit(0);
+  process.exit(process.env.CI === 'true' || process.env.FRF_SOLO_ONLY === '1' ? 1 : 0);
 }
 const server = spawn(process.execPath, ['server/server.js'], {
   cwd: repo, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore',
@@ -99,14 +99,14 @@ try {
   await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
 
-  // Boot: lobby rendered (three.js loaded from CDN, cacheDom/buildTrack ran)
+  // Boot: lobby rendered (bundled three.js loaded, cacheDom/buildTrack ran)
   let rows = 0;
   for (let i = 0; i < 60 && rows === 0; i++) {
     await sleep(500);
     rows = await evalJs("document.querySelectorAll('.lobby-row').length");
   }
   console.log('lobby rows after boot:', rows);
-  if (!rows) fail('boot did not render lobby (three.js CDN unreachable or boot error) — errors so far: ' + errors.join(' | '));
+  if (!rows) fail('boot did not render lobby (bundled engine unreachable or boot error) — errors so far: ' + errors.join(' | '));
   // Clear any bad-ws override left by a previously failed offline test run
   // (persistent Edge profile shares localStorage across smoke runs).
   await evalJs("localStorage.removeItem('frf_ws_url'); localStorage.removeItem('frf_party'); 'cleaned'");
