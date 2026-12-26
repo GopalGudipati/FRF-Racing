@@ -1,10 +1,9 @@
 name: Deploy
 
-# Production deploy: push a version tag (e.g. `git tag v3.0.0 && git push
-# origin v3.0.0`) or run manually from the Actions tab. The suite runs
-# first; the Vercel deploy step only executes when the VERCEL_TOKEN secret
-# is configured, so this workflow is inert (test-only) until you add:
-#   VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID  (Settings → Secrets)
+# Tags validate the release but never deploy automatically. A manual run can
+# deploy only after the maintainer confirms the zero-cost policy and sets
+# FRF_ALLOW_FREE_DEPLOY=true in repository variables (plus Vercel secrets).
+# Do not enable this variable without verified hard zero-spend controls.
 on:
   push:
     tags: ['v*']
@@ -38,12 +37,12 @@ jobs:
       - name: API + race-server suite
         run: node server/test.js
       - name: Deploy to Vercel (production)
-        if: env.VERCEL_TOKEN != ''
+        if: github.event_name == 'workflow_dispatch' && vars.FRF_ALLOW_FREE_DEPLOY == 'true' && env.VERCEL_TOKEN != ''
         run: |
           npm i -g vercel
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
       - name: Deploy skipped (no secrets configured)
-        if: env.VERCEL_TOKEN == ''
-        run: echo "VERCEL_TOKEN secret not set — tests passed, deploy skipped. Add VERCEL_TOKEN/VERCEL_ORG_ID/VERCEL_PROJECT_ID secrets to enable."
+        if: github.event_name != 'workflow_dispatch' || vars.FRF_ALLOW_FREE_DEPLOY != 'true' || env.VERCEL_TOKEN == ''
+        run: echo "Release checks passed; deployment skipped. Manual dispatch and verified free-cost opt-in are required."
