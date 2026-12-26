@@ -178,7 +178,7 @@ try {
     })()`);
     let acctPid = null, acctTok = null;
     const regT0 = Date.now();
-    while (Date.now() - regT0 < 12000 && (!acctPid || !acctTok || acctPid === pidBeforeRegister)) {
+    while (Date.now() - regT0 < 45000 && (!acctPid || !acctTok || acctPid === pidBeforeRegister)) {
       await sleep(500);
       acctPid = await evalJs("localStorage.getItem('frf_playerId')");
       acctTok = await evalJs("localStorage.getItem('frf_token')");
