@@ -24,6 +24,7 @@
 
   <!-- ============ RACE HUD ============ -->
   <div id="hud" class="hidden">
+    <div id="motionFx" data-level="off" aria-hidden="true"></div>
     <div id="posCard" class="hud-card">
       <div id="posBig">6<span class="pos-suffix">th</span></div>
       <div class="hud-rows">
@@ -275,6 +276,12 @@
           <option value="high">High</option>
           <option value="balanced">Balanced</option>
           <option value="low">Low</option>
+        </select>
+      </label>
+      <label class="fld">RACE MOTION
+        <select id="motionSelect">
+          <option value="auto">Cinematic (respects system)</option>
+          <option value="reduced">Reduced motion</option>
         </select>
       </label>
       <label class="fld">DEFAULT CAMERA
