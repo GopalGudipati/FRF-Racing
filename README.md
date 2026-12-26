@@ -252,3 +252,22 @@ npm run mobile:android:debug
 ---
 
 🏁 **Same car. Same track. Skill decides everything.** [Play free →](https://frf-race.vercel.app)
+
+### Cinematic renderer: original assets, zero downloads
+
+The WebGL client uses original procedural sport/muscle car body shells, curved
+glass, clearcoat metallic paint, rotating forged wheel faces, body-following
+livery, a weather-aware sky/reflection panorama, textured asphalt, curbs and
+reflective roadside markers. Rain changes road material roughness; these are
+environment reflections, not screen-space reflections. Filmic tone mapping
+and player-centered shadows improve contrast without modifying track geometry,
+vehicle collision extents, progression, or server simulation. No external
+models, paid dependencies, or copyrighted racing-game assets are introduced.
+The low/balanced/high settings preserve the existing adaptive resolution and
+particle budgets. Actual mobile GPU frame rate and comparative visual quality
+must still be verified on real devices; these changes are not a claim of
+commercial-game parity.
+
+Run `node --test test/race-visuals.mjs` for geometry, deterministic assets,
+weather material, and wheel-face regression coverage. The existing browser
+smoke also checks the live renderer and wet/dry weather transitions.

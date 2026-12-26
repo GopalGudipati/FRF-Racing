@@ -112,6 +112,19 @@ try {
   // (persistent Edge profile shares localStorage across smoke runs).
   await evalJs("localStorage.removeItem('frf_ws_url'); localStorage.removeItem('frf_party'); 'cleaned'");
 
+  // Exercise real renderer boot and material swaps before the driving checks.
+  const visualStart = JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().visuals)"));
+  if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
+  const originalWeather = await evalJs("document.getElementById('weatherSelect').value");
+  await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='rain'; s.dispatchEvent(new Event('change')); return 'rain'; })()");
+  if (!await evalJs("window.__frfDebug().visuals.wet")) fail('rain did not switch to wet road material');
+  await sleep(350);
+  await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='clear'; s.dispatchEvent(new Event('change')); return 'clear'; })()");
+  if (await evalJs("window.__frfDebug().visuals.wet")) fail('clear weather retained wet road material');
+  await sleep(350);
+  await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value="+JSON.stringify(originalWeather)+"; s.dispatchEvent(new Event('change')); return 'restored'; })()");
+  console.log('Sculpted car geometry, environment reflections and wet/dry material transitions: passed.');
+
   // First-class local practice: no matchmaking, a real five-bot field,
   // difficulty selection, repeat without online auth, and true solo TT.
   const soloStart = await evalJs(`(() => {
