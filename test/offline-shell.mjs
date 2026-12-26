@@ -24,7 +24,7 @@ function harness({ installFails = false, cached = null, networkFails = false } =
     },
     caches: {
       open: async () => cache,
-      keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'unrelated-app'],
+      keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8', 'unrelated-app'],
       delete: async key => deleted.push(key),
     },
     fetch: async () => { network++; if (networkFails) throw Error('offline'); return new Response('network'); },
@@ -45,6 +45,7 @@ test('all shell assets must install before activation', async () => {
   assert.ok(good.installed.includes('./client/trackdefs.js'));
   assert.ok(good.installed.includes('./client/race-motion.js'));
   assert.ok(good.installed.includes('./client/race-visuals.js'));
+  assert.ok(good.installed.includes('./client/race-world.js'));
   assert.ok(good.installed.includes('./client/vendor/three.module.min.js'));
   assert.ok(good.installed.every(url => url.startsWith('./')));
   const bad = harness({ installFails: true });
@@ -55,13 +56,13 @@ test('all shell assets must install before activation', async () => {
 test('activation clears only outdated FRF shell caches', async () => {
   const h = harness();
   await h.fire('activate');
-  assert.deepEqual(h.deleted, ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7']);
+  assert.deepEqual(h.deleted, ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8']);
   assert.equal(h.claimed, true);
 });
 
 test('offline shell uses cached engine and game files without network', async () => {
   const h = harness({ cached: new Response('cached'), networkFails: true });
-  for (const url of [origin, origin + 'game.js', origin + 'client/race-motion.js', origin + 'client/race-visuals.js', origin + 'client/vendor/three.module.min.js']) {
+  for (const url of [origin, origin + 'game.js', origin + 'client/race-motion.js', origin + 'client/race-visuals.js', origin + 'client/race-world.js', origin + 'client/vendor/three.module.min.js']) {
     assert.ok(await h.fire('fetch', { url, method: 'GET' }));
   }
   assert.equal(h.network, 0);

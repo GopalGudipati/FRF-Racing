@@ -5,7 +5,7 @@
 // FRF_SMOKE_PORT, FRF_CDP_PORT env vars). Committed from the long-lived
 // TEMP harness script; feature asserts inside skip when absent (per-branch).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +96,19 @@ try {
     return r.result && r.result.result ? r.result.result.value : undefined;
   };
 
+  // Optional captured evidence from the actual browser, never concept art.
+  // JPEG keeps the existing Actions artifact footprint small.
+  const captureVisual = async name => {
+    if (!process.env.FRF_SCREENSHOT_DIR) return;
+    const dir = process.env.FRF_SCREENSHOT_DIR;
+    mkdirSync(dir, { recursive: true });
+    const r = await send('Page.captureScreenshot', { format:'jpeg', quality:85, captureBeyondViewport:false });
+    if (!r.result?.data) fail('visual capture failed: ' + name);
+    const bytes = Buffer.from(r.result.data, 'base64');
+    if (bytes.length < 4096) fail('visual capture unexpectedly small: ' + name);
+    writeFileSync(join(dir, name + '.jpg'), bytes);
+    console.log('Captured actual game frame: ' + name + ' (' + bytes.length + ' bytes)');
+  };
   await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
@@ -124,6 +137,19 @@ try {
   await sleep(350);
   await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value="+JSON.stringify(originalWeather)+"; s.dispatchEvent(new Event('change')); return 'restored'; })()");
   console.log('Sculpted car geometry, environment reflections and wet/dry material transitions: passed.');
+
+  const originalTrack = await evalJs("document.getElementById('trackSelect').value");
+  const selectTrack = id => evalJs("(() => { const s=document.getElementById('trackSelect'); s.value="+JSON.stringify(id)+"; s.dispatchEvent(new Event('change')); return JSON.stringify(window.__frfDebug().visuals); })()");
+  const coastWorld = JSON.parse(await selectTrack('coast'));
+  if (coastWorld.world !== 'coast' || coastWorld.terrainTriangles < 30000 || coastWorld.scenicInstances < 50 || coastWorld.carTriangles < 2000) fail('coastal world/mesh regression: ' + JSON.stringify(coastWorld));
+  await sleep(350);
+  await captureVisual('01-coast-menu');
+  const cityWorld = JSON.parse(await selectTrack('city'));
+  if (cityWorld.world !== 'city' || cityWorld.scenicInstances < 20) fail('city district regression: ' + JSON.stringify(cityWorld));
+  await sleep(350);
+  await captureVisual('02-city-menu');
+  await selectTrack(originalTrack);
+  console.log('Live coastal terrain, city district and refined car mesh: passed.');
 
   // First-class local practice: no matchmaking, a real five-bot field,
   // difficulty selection, repeat without online auth, and true solo TT.
@@ -157,6 +183,7 @@ try {
     await sleep(500);
   }
   if (!motionRacing) fail('motion test never reached racing');
+  await captureVisual('03-racing');
   await evalJs("window.__frfSeek(0); window.__frfAutoDrive(true); window.dispatchEvent(new KeyboardEvent('keydown', { code:'Space', bubbles:true })); 'motion-drive'");
   let smokeVisible = false;
   for (let i = 0; i < 50; i++) {
@@ -164,6 +191,7 @@ try {
     await sleep(400);
   }
   if (!smokeVisible) fail('driving/drifting never activated procedural particles: ' + await evalJs("JSON.stringify(window.__frfDebug().motion)"));
+  await captureVisual('04-live-drift');
   await evalJs("window.__frfAutoDrive(false); window.dispatchEvent(new KeyboardEvent('keyup', { code:'Space', bubbles:true })); window.dispatchEvent(new KeyboardEvent('keyup', { code:'KeyW', bubbles:true })); window.dispatchEvent(new KeyboardEvent('keydown', { code:'KeyS', bubbles:true })); 'motion-brake'");
   let brakeVisible = false;
   for (let i = 0; i < 20; i++) {

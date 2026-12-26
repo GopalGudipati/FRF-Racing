@@ -348,3 +348,36 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
 }
 body.motion-reduced #countdown::before, body.motion-reduced .primary-btn::after { display:none; }
 @media (prefers-reduced-motion: reduce) { #motionFx, #countdown::before { display:none; } }
+
+/* FRF motorsport presentation. Desktop menu reveals the live car and world
+   instead of hiding the 3D scene under a dark central dialog. */
+@media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
+  #menu {
+    justify-content:flex-start; align-items:stretch; padding-left:clamp(24px,4vw,64px);
+    background:linear-gradient(90deg,rgba(5,10,16,.97) 0%,rgba(5,10,16,.90) 29%,rgba(5,10,16,.44) 45%,rgba(5,10,16,.02) 75%);
+  }
+  .menu-panel { width:min(480px,43vw); max-height:100%; padding-right:8px; }
+  .menu-panel .logo,.menu-panel .tagline { text-align:left; }
+  .menu-panel .logo { font-size:clamp(46px,5.1vw,70px); }
+}
+.hud-card {
+  border-radius:5px; border-color:rgba(173,206,221,.30);
+  background:linear-gradient(145deg,rgba(8,18,26,.87),rgba(9,16,25,.59));
+  box-shadow:0 5px 24px rgba(0,0,0,.25);
+  backdrop-filter:none;
+}
+#posBig { color:#eff9ff; text-shadow:0 2px 16px rgba(0,0,0,.5); font-variant-numeric:tabular-nums; }
+#posBig .pos-suffix { color:#f7a849; }
+#speedCard { --speed-fill:0%; border-bottom:2px solid rgba(255,171,65,.62); }
+#speedCard::after {
+  content:"";display:block;height:4px;margin-top:7px;border-radius:1px;
+  background:linear-gradient(90deg,#fca944 0%,#f16a36 var(--speed-fill),rgba(207,225,235,.16) var(--speed-fill),rgba(207,225,235,.16) 100%);
+}
+#speedTxt { font-variant-numeric:tabular-nums; letter-spacing:-.06em; }
+.menu-card { border-radius:7px; background:linear-gradient(140deg,rgba(10,21,30,.94),rgba(12,19,29,.84)); border-color:rgba(153,190,210,.22); }
+.logo { letter-spacing:-.055em; text-shadow:0 4px 30px rgba(0,0,0,.75); }
+.logo span { color:#ffb653; }
+.primary-btn { border-radius:6px; background:linear-gradient(115deg,#ffb454,#f57c32); box-shadow:0 3px 0 #a34d22,0 10px 20px rgba(0,0,0,.4); }
+#findRaceBtn { border-radius:7px; }
+.mode-card { border-radius:6px; }
+.mode-card.selected { border-color:#ffb653; background:linear-gradient(135deg,rgba(130,76,30,.6),rgba(36,40,44,.88)); }

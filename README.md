@@ -271,3 +271,23 @@ commercial-game parity.
 Run `node --test test/race-visuals.mjs` for geometry, deterministic assets,
 weather material, and wheel-face regression coverage. The existing browser
 smoke also checks the live renderer and wet/dry weather transitions.
+
+### World and presentation pass
+
+The landscape pass builds distinct original environments for Coast (shoreline
+and palms), Canyon (stratified relief), Forest (layered pines), Glacier (snowy
+ridge terrain), Harbor (containers and cranes) and City (ordered high-rise
+districts). A padded continuous spline corridor keeps all raised terrain away
+from the playable surface; custom tracks remain flat. The road's visual
+ribbon has transverse wear colors and fine bump detail. Sport and muscle body
+meshes are refined without changing their original dimensions, and have
+painted roof panels, rear grilles, diffuser fins and soft brake glow.
+The closer default chase composition and live desktop menu reveal more of the
+actual car. On-screen gauges still report the real game speed.
+
+The browser PR workflow captures actual menu, race and live-drift JPEG frames
+in the short-lived `frf-visual-review` artifact; review those frames and
+measure mobile FPS before declaring commercial-game visual parity. These are
+gameplay frames, not concept images. The optional capture is limited to PR
+smokes on the existing GitHub runner, with one-day retention; no paid service
+or billing change is required. Original geometry/textures work offline.

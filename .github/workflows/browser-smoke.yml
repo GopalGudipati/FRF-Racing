@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 30
     env:
       FRF_SOLO_ONLY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+      FRF_SCREENSHOT_DIR: ${{ github.event_name == 'pull_request' && 'visual-review' || '' }}
       FRF_EDGE_PROFILE: ${{ github.workspace }}\edge-profile-frf
     steps:
       - uses: actions/checkout@v4
@@ -37,3 +38,11 @@ jobs:
           restore-keys: smoke-profile-
       - name: Browser smoke (Edge headless)
         run: node test/browser-smoke.mjs
+      - name: Upload actual gameplay frames
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frf-visual-review
+          path: visual-review/*.jpg
+          retention-days: 1
+          if-no-files-found: ignore
