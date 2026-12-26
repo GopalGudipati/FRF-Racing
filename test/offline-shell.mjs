@@ -1,0 +1,81 @@
+// Run with node --test test/offline-shell.mjs; no browser or dependencies needed.
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+const origin = 'https://race.example/';
+function harness({ installFails = false, cached = null, networkFails = false } = {}) {
+  const listeners = new Map(), deleted = [], installed = [], writes = [];
+  let skipped = false, claimed = false, network = 0;
+  const cache = {
+    addAll: async urls => { if (installFails) throw Error('unavailable'); installed.push(...urls); },
+    match: async () => cached,
+    put: async (...args) => { writes.push(args); },
+  };
+  runInNewContext(source, {
+    URL, Set, Response,
+    self: {
+      registration: { scope: origin },
+      addEventListener: (name, handler) => listeners.set(name, handler),
+      skipWaiting: async () => { skipped = true; },
+      clients: { claim: async () => { claimed = true; } },
+    },
+    caches: {
+      open: async () => cache,
+      keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'unrelated-app'],
+      delete: async key => deleted.push(key),
+    },
+    fetch: async () => { network++; if (networkFails) throw Error('offline'); return new Response('network'); },
+  });
+  const fire = (name, request) => {
+    let result;
+    listeners.get(name)({ request, waitUntil: promise => { result = promise; }, respondWith: promise => { result = promise; } });
+    return result;
+  };
+  return { fire, deleted, installed, writes, get skipped() { return skipped; }, get claimed() { return claimed; }, get network() { return network; } };
+}
+
+test('all shell assets must install before activation', async () => {
+  const good = harness();
+  await good.fire('install');
+  assert.equal(good.skipped, true);
+  assert.ok(good.installed.includes('./game.js'));
+  assert.ok(good.installed.includes('./client/trackdefs.js'));
+  const bad = harness({ installFails: true });
+  await assert.rejects(bad.fire('install'), /unavailable/);
+  assert.equal(bad.skipped, false);
+});
+
+test('activation clears only outdated FRF shell caches', async () => {
+  const h = harness();
+  await h.fire('activate');
+  assert.deepEqual(h.deleted, ['frf-shell-v4']);
+  assert.equal(h.claimed, true);
+});
+
+test('offline shell uses cached engine and game files without network', async () => {
+  const h = harness({ cached: new Response('cached'), networkFails: true });
+  for (const url of [origin, origin + 'game.js', 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js']) {
+    assert.ok(await h.fire('fetch', { url, method: 'GET' }));
+  }
+  assert.equal(h.network, 0);
+});
+
+test('private, API, non-shell and non-GET requests bypass worker', () => {
+  const h = harness();
+  for (const path of ['api/v1/auth/refresh', '.env', 'game.js?different=1', 'docs/AUDIT-V3.md']) {
+    assert.equal(h.fire('fetch', { url: origin + path, method: 'GET' }), undefined);
+  }
+  assert.equal(h.fire('fetch', { url: origin + 'game.js', method: 'POST' }), undefined);
+  assert.equal(h.fire('fetch', { url: 'https://example.com/game.js', method: 'GET' }), undefined);
+});
+
+test('missing asset recovers online or returns an explicit offline failure', async () => {
+  const online = harness();
+  assert.equal((await online.fire('fetch', { url: origin + 'game.js', method: 'GET' })).status, 200);
+  assert.equal(online.writes.length, 1);
+  const offline = harness({ networkFails: true });
+  assert.equal((await offline.fire('fetch', { url: origin + 'game.js', method: 'GET' })).status, 503);
+});

@@ -1,41 +1,41 @@
-/* FRF Race service worker: network-first app shell with cache fallback, so
-   the game boots offline (offline practice vs bots; API is never cached).
-   Bump CACHE_VERSION whenever the shell (index/game/style) changes. */
-const CACHE_VERSION = 'frf-shell-v4';
+/* FRF Race: versioned offline game shell. Never cache API responses or
+   unrelated same-origin files. Bump CACHE_VERSION whenever shell files change. */
+const CACHE_PREFIX = 'frf-shell-';
+const CACHE_VERSION = CACHE_PREFIX + 'v5';
 const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-const SHELL = ['./', './index.html', './game.js', './client/trackdefs.js', './style.css', './manifest.webmanifest', './icon.svg', THREE_CDN];
+const SHELL = ['./', './index.html', './game.js', './client/trackdefs.js', './style.css',
+  './manifest.webmanifest', './icon.svg', './privacy.html', './terms.html', THREE_CDN];
+const SHELL_URLS = new Set(SHELL.map(item => new URL(item, self.registration.scope).href));
 
 self.addEventListener('install', ev => {
-  ev.waitUntil(
-    caches.open(CACHE_VERSION)
-      .then(c => c.addAll(SHELL))
-      .then(() => self.skipWaiting())
-      .catch(() => { /* offline install is best-effort */ })
-  );
+  // Installation must fail if any required asset is unavailable; an existing
+  // working offline cache remains active instead of being silently replaced.
+  ev.waitUntil(caches.open(CACHE_VERSION)
+    .then(cache => cache.addAll(SHELL))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', ev => {
-  ev.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  ev.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys
+      .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
+      .map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', ev => {
-  const url = new URL(ev.request.url);
-  const isThree = url.href === THREE_CDN;
-  if (ev.request.method !== 'GET') return;
-  if (!isThree && (url.origin !== self.location.origin || url.pathname.startsWith('/api/'))) return;
-  ev.respondWith(
-    fetch(ev.request)
-      .then(res => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_VERSION).then(c => c.put(ev.request, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(ev.request, { ignoreSearch: true }))
-  );
+  if (ev.request.method !== 'GET' || !SHELL_URLS.has(ev.request.url)) return;
+  // Serve the coherent installed shell (including the pinned engine) without
+  // a network round trip. Updates arrive through a new worker/cache version.
+  ev.respondWith(caches.open(CACHE_VERSION).then(async cache => {
+    const cached = await cache.match(ev.request);
+    if (cached) return cached;
+    try {
+      const response = await fetch(ev.request);
+      if (response.ok) await cache.put(ev.request, response.clone()).catch(() => {});
+      return response;
+    } catch {
+      return new Response('Offline game asset unavailable; reconnect and reload.', { status: 503 });
+    }
+  }));
 });

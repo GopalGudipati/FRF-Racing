@@ -111,6 +111,38 @@ try {
   // (persistent Edge profile shares localStorage across smoke runs).
   await evalJs("localStorage.removeItem('frf_ws_url'); localStorage.removeItem('frf_party'); 'cleaned'");
 
+  // First-class local practice: no matchmaking, a real five-bot field,
+  // difficulty selection, repeat without online auth, and true solo TT.
+  const soloStart = await evalJs(`(() => {
+    window.__soloRequests = [];
+    const orig = window.fetch.bind(window);
+    window.__soloOriginalFetch = orig;
+    window.fetch = (...args) => { window.__soloRequests.push(String(args[0])); return orig(...args); };
+    document.querySelector('[data-mode="circuit"]').click();
+    const select = document.getElementById('practiceDifficulty');
+    select.value = 'expert'; select.dispatchEvent(new Event('change'));
+    document.getElementById('practiceBtn').click();
+    const d = window.__frfDebug();
+    return JSON.stringify({ state:d.state, online:d.online, local:d.localPractice, raceId:d.raceId, bots:d.botCount, paces:d.botPaces });
+  })()`);
+  const solo = JSON.parse(soloStart);
+  if (solo.state !== 'countdown' || solo.online || !solo.local || solo.raceId || solo.bots !== 5 || solo.paces[0] <= 22.5) fail('local practice setup: ' + soloStart);
+  await evalJs("document.getElementById('restartBtn').click(); 'restart-solo'");
+  const soloRestart = JSON.parse(await evalJs("JSON.stringify({ local:window.__frfDebug().localPractice, raceId:window.__frfDebug().raceId, bots:window.__frfDebug().botCount })"));
+  if (!soloRestart.local || soloRestart.raceId || soloRestart.bots !== 5) fail('solo restart entered matchmaking');
+  await evalJs("document.getElementById('quitBtn').click(); document.querySelector('[data-mode=\"timetrial\"]').click(); document.getElementById('practiceBtn').click(); 'solo-tt'");
+  const ttField = JSON.parse(await evalJs("JSON.stringify({ local:window.__frfDebug().localPractice, bots:window.__frfDebug().botCount, online:window.__frfDebug().online })"));
+  if (!ttField.local || ttField.bots !== 0 || ttField.online) fail('time trial spawned opponents');
+  const soloRequests = JSON.parse(await evalJs("JSON.stringify(window.__soloRequests)"));
+  if (soloRequests.some(url => /matchmaking|auth\/guest|\/results/.test(url))) fail('solo action called online race API: ' + soloRequests.join(', '));
+  await evalJs("window.fetch = window.__soloOriginalFetch; document.getElementById('quitBtn').click(); document.querySelector('[data-mode=\"circuit\"]').click(); const select = document.getElementById('practiceDifficulty'); select.value = 'standard'; select.dispatchEvent(new Event('change')); 'solo-done'");
+  console.log('Solo race, pace selection, local restart and true solo Time Trial: passed.');
+  if (process.env.FRF_SOLO_ONLY === '1') {
+    if (errors.length) fail('page errors captured:\n' + errors.join('\n'));
+    console.log('SOLO BROWSER SMOKE PASSED');
+    server.kill(); edge.kill(); process.exit(0);
+  }
+
   const perf0 = await evalJs("JSON.stringify(window.__frfDebug().perf)");
   console.log('perf at menu:', perf0);
   const online0 = await evalJs("window.__frfDebug().online");

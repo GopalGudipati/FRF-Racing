@@ -61,7 +61,7 @@ body { overscroll-behavior:none; }
 @media (max-height: 500px) {
   /* Slimmer sticky CTA so it covers less of the menu on short screens */
   .menu-cta { padding:10px 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
-  .menu-cta #findRaceBtn { padding:12px; font-size:19px; }
+  .menu-cta .race-actions > button { padding:10px 6px; font-size:15px; }
   .hud-card { padding:6px 9px; border-radius:9px; }
   #posBig { font-size:28px; } #posBig .pos-suffix { font-size:13px; }
   .hud-rows { font-size:11px; line-height:1.4; }
@@ -84,7 +84,9 @@ body { overscroll-behavior:none; }
 .menu-card > .fld:first-child { margin-top:2px; }
 /* Sticky primary action: FIND RACE always visible while the menu scrolls */
 .menu-cta { position:sticky; bottom:0; z-index:6; margin:14px -4px -4px; padding:16px 4px calc(10px + env(safe-area-inset-bottom, 0px)); background:linear-gradient(180deg, rgba(5,8,20,0), rgba(5,8,20,.95) 34%); }
-.menu-cta #findRaceBtn { margin-top:0; }
+.race-actions { display:flex; gap:8px; align-items:stretch; }
+.race-actions > button { flex:1; min-width:0; margin-top:0; }
+@media (max-width:360px) { .race-actions > button { font-size:14px; padding:10px 4px; } }
 .room-row { display:flex; gap:8px; margin-top:6px; align-items:stretch; }
 .room-row input { flex:1; min-width:0; padding:11px 12px; font-size:16px; border-radius:9px; border:1px solid #41548c; background:rgba(10,16,38,.85); color:#fff; outline:none; text-transform:uppercase; }
 .room-row .ghost-btn { width:auto; margin-top:0; padding:10px 16px; flex:none; }
