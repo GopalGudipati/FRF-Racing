@@ -4,6 +4,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { staticModelInstances, modelTemplate } from './model-assets.js';
 import { seededRandom, roadTexture, facadeTexture, surfaceMaterial } from './race-visuals.js';
+import {applyProceduralSurface,surfaceAnisotropy} from './procedural-surfaces.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -80,13 +81,13 @@ export function pavedRibbonGeometry(samples,tangents,halfWidth,length,across=24,
     const k=i%samples.length, p=samples[k],t=tangents[k],s=i/samples.length*length;
     for(let j=0;j<=across;j++){
       const v=j/across*2-1,l=v*halfWidth;
-      pos.push(p.x-t.z*l,y,p.z+t.x*l);
+      const wx=p.x-t.z*l,wz=p.z+t.x*l;
+      pos.push(wx,y,wz);
       uv.push((l+halfWidth)/2.5,s/2.5);
       const lane=Math.exp(-Math.pow((Math.abs(v)-.43)/.22,2));
       const rubber=Math.exp(-Math.pow((Math.abs(v)-.72)/.075,2));
-      // Periodic longitudinal modulation is continuous at the seam.
-      const phase=k/samples.length*Math.PI*2;
-      const repair=.035*Math.sin(phase*19+v*8)+.029*Math.cos(phase*43-v*9);
+      // Nonperiodic world-space repair color is still continuous at the lap seam.
+      const repair=.09*(noise(wx*.09,wz*.09)-.5)+.05*(noise(wx*.27,wz*.27)-.5);
       const shade=clamp(.91-.22*lane-.12*rubber+repair+.035*Math.cos(v*32),.48,1);
       colors.push(shade,shade*.985,shade*.97);
       if(i<samples.length&&j<across){
@@ -179,9 +180,9 @@ function makeDistrict(group,samples,sampler,theme,rand){
       group.add(...staticModelInstances(name,placements,true));
     }
   }else{
-    const facade=facadeTexture();
-    add(group,instances(new THREE.BoxGeometry(1,1,1),surfaceMaterial('facade',{color:0xffffff,map:facade}),blocks,true));
-    if(!blocks.length)facade.dispose();
+    const facade=facadeTexture();facade.anisotropy=surfaceAnisotropy();
+    if(blocks.length)add(group,instances(new THREE.BoxGeometry(1,1,1),applyProceduralSurface(surfaceMaterial('facade',{color:0xffffff,map:facade}),'wall',{scale:.45}),blocks,true));
+    else facade.dispose();
     add(group,instances(new THREE.BoxGeometry(1,1,1),surfaceMaterial('warehouseRoof',{color:0xffffff}),roofs,true));
   }
   if(theme==='harbor'){

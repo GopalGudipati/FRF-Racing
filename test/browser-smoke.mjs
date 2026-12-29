@@ -130,6 +130,8 @@ try {
   if (visualStart.models!==9 || visualStart.carAsset==='fallback' || visualStart.wheels!==4) fail('Blender GLB integration: '+JSON.stringify(visualStart));
   if(!visualStart.paintPhysical||visualStart.paintClearcoat!==1||visualStart.paintRoughness>=.2) fail('PBR paint regression: '+JSON.stringify(visualStart));
   if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
+  const detail=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().surfaceDetail)"));
+  if(detail.road!==512||detail.anisotropy!==detail.maxAnisotropy||detail.maxAnisotropy<1||detail.wallBatches<1)fail('procedural surface setup: '+JSON.stringify(detail));
   const streetComparison=JSON.parse(await evalJs("window.__frfStreetBenchmark().then(r=>JSON.stringify(r))"));
   if(!streetComparison||streetComparison.before.frames<1||streetComparison.after.frames<1||streetComparison.before.drawCalls<=0||streetComparison.after.drawCalls<=0||streetComparison.after.fps<=0||streetComparison.street.batches<4)fail('street A/B benchmark: '+JSON.stringify(streetComparison));
   console.log('STREET PERFORMANCE (actual same-camera before/after): '+JSON.stringify(streetComparison));
@@ -151,6 +153,8 @@ try {
   await sleep(350);
   await captureVisual('01-coast-menu');
   const cityWorld = JSON.parse(await selectTrack('city'));
+  const cityDetail=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().surfaceDetail)"));
+  if(!cityDetail.sidewalk||cityDetail.wallBatches<2)fail('normal-mapped city sidewalks and masonry: '+JSON.stringify(cityDetail));
   if (cityWorld.world !== 'city' || cityWorld.scenicInstances < 20) fail('city district regression: ' + JSON.stringify(cityWorld));
   await sleep(350);
   await captureVisual('02-city-menu');

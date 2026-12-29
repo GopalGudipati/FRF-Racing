@@ -4,6 +4,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {modelTemplate} from './model-assets.js';
 import {seededRandom} from './race-visuals.js';
+import {applyProceduralSurface} from './procedural-surfaces.js';
 import {corridorDistance,makeTerrainSampler} from './race-world.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -46,7 +47,8 @@ export function batchModel(name,filter=()=>true,paint=null){
     const cm=tex(coat);
     material=new THREE.MeshPhysicalMaterial({...options,clearcoat:1,clearcoatMap:cm,clearcoatRoughness:1,clearcoatRoughnessMap:cm});
   }else material=new THREE.MeshStandardMaterial(options);
-  const position=[],normal=[],uv=[],indices=[];
+  const position=[],normal=[],uv=[],indices=[],wallMask=[];
+  const detailWall=name==='hotel'&&meshes.some(o=>o.material.name==='Stone');
   const p=new THREE.Vector3(),v=new THREE.Vector3(),nm=new THREE.Matrix3();
   for(const o of meshes){
     const g=o.geometry,a=g.attributes.position,b=g.attributes.normal,offset=position.length/3;
@@ -55,6 +57,7 @@ export function batchModel(name,filter=()=>true,paint=null){
     for(let i=0;i<a.count;i++){
       p.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);v.fromBufferAttribute(b,i).applyMatrix3(nm).normalize();
       position.push(p.x,p.y,p.z);normal.push(v.x,v.y,v.z);uv.push(u,.5);
+      if(detailWall)wallMask.push(o.material.name==='Stone'?1:o.material.name==='DecoAccent'?.48:0);
     }
     for(const i of g.index.array)indices.push(offset+i);
   }
@@ -62,6 +65,7 @@ export function batchModel(name,filter=()=>true,paint=null){
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
   geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
+  if(detailWall){geometry.setAttribute('frfSurfaceMask',new THREE.Float32BufferAttribute(wallMask,1));applyProceduralSurface(material,'wall',{mask:true});}
   geometry.computeBoundingBox();geometry.computeBoundingSphere();
   return {geometry,material};
 }

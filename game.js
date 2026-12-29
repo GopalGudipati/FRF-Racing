@@ -3,6 +3,7 @@ import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } 
 import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, panoramaTexture, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
 import { createStreet } from './client/street-stream.js';
+import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
 import { loadModels, modelCount, instantiateCarModel, staticModelInstances } from './client/model-assets.js';
 import { TRACK_DEFS, CAR_COLORS, BOT_NAMES, normalizePracticeDifficulty, practiceBotSkill } from './client/trackdefs.js';
 
@@ -171,6 +172,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function initThree() {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }); // photo-mode PNG export
   renderer.setSize(innerWidth, innerHeight);
+  setSurfaceAnisotropy(renderer.capabilities.getMaxAnisotropy());
   applyQuality(); // DPR 2 on hidpi screens is a common lag source — start capped
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -271,9 +273,8 @@ function buildTrack() {
   }
 
   // Meter-scaled material UVs preserve asphalt detail at every track width.
-  const asphalt = roadTexture();
-  roadMat = surfaceMaterial('asphalt',{color:def.road||0x60636a,vertexColors:true,map:asphalt,bumpMap:asphalt,bumpScale:.027,...weatherSurface(state.weather)});
-  const apronMat = surfaceMaterial('apron',{color:def.apron||0x9a7b52,map:roadTexture(124)});
+  roadMat = applyProceduralSurface(surfaceMaterial('asphalt',{color:def.road||0x60636a,vertexColors:true,...weatherSurface(state.weather)}),'asphalt',{albedo:true});
+  const apronMat = applyProceduralSurface(surfaceMaterial('apron',{color:def.apron||0x9a7b52}),'sidewalk',{albedo:true,scale:.65});
   trackGroup.add(ribbonGeometry(RUNOFF_MAX + 1.5, 0.012, apronMat));
   const paved = new THREE.Mesh(pavedRibbonGeometry(samples,tangents,ROAD_HALF,trackLen),roadMat);
   paved.receiveShadow=true;trackGroup.add(paved);
@@ -330,6 +331,15 @@ function buildTrack() {
   }
   bars.castShadow = true;
   trackGroup.add(bars);
+  // Real paved sidewalk just outside the collision barrier / runoff, with
+  // metre-scaled procedural concrete. No new physics or driving surface.
+  if(['coast','city','harbor'].includes(state.trackId)){
+    const sidewalk=applyProceduralSurface(surfaceMaterial('concrete',{color:0xa7a49b}),'sidewalk',{albedo:true});
+    for(const side of [-1,1]){
+      const slab=ribbonGeometry(1.1,.065,sidewalk,side*(RUNOFF_MAX+3.5));
+      slab.name='sidewalk';trackGroup.add(slab);
+    }
+  }
 
   buildStartLine();
   buildCheckpointGates();
@@ -809,7 +819,7 @@ function buildScenery() {
   trackGroup.add(baselineStreet,street.group);
   // Grandstand near start
   const stand = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 8), surfaceMaterial('concrete',{color:0x8b95a8}));
+  const base = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 8), applyProceduralSurface(surfaceMaterial('concrete',{color:0x8b95a8}),'wall'));
   base.position.y = 1.5; stand.add(base);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(28, 0.4, 10), surfaceMaterial('roof',{color:0xd7263d}));
   roof.position.y = 6.4; roof.rotation.x = 0.12; stand.add(roof);
@@ -4501,6 +4511,7 @@ try {
       visuals: { models:modelCount(), carAsset:player.mesh.userData.assetName||'fallback', wheels:player.wheels.length, world:raceWorld?.theme||'custom', terrainTriangles:raceWorld?.terrain?.geometry.index.count/3||0, scenicInstances:raceWorld?.group.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0)||0, cinematic: true, carTriangles: player.mesh.userData.assetName?(()=>{let n=0;player.mesh.traverse(o=>{if(o.isMesh&&o.geometry.index)n+=o.geometry.index.count/3;});return n;})():GEO.body.index.count/3, reflective: !!scene.environment, wet: roadMat.roughness < .4, toneMapping: renderer.toneMapping, paintPhysical:player.mesh.userData.paintMaterial?.isMeshPhysicalMaterial===true, paintClearcoat:player.mesh.userData.paintMaterial?.clearcoat||0, paintRoughness:player.mesh.userData.paintMaterial?.roughness },
       motion: { reduced: motionReduced, level: motionLevel, particles: motionParticles ? motionParticles.active : 0, fov: camera.fov, brakeGlow: player.mesh.userData.brakeGlow, steer: player.visualSteer },
       street:street?.stats()||null,
+      surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };
   };

@@ -375,3 +375,37 @@ GPU, render resolution, quality, weather and other scene content.
 
 Regression: `node --test test/street-stream.mjs` verifies deterministic
 density, clearance, palette PBR, shared buffers and front/rear recycling.
+
+### Procedural normal maps and non-repeating surface detail
+
+Road and sidewalk materials now use original, deterministic height fields
+generated in JavaScript, then convert the height gradients into
+tangent-space normal textures with wrapped central differences. Asphalt
+uses a 512×512 map with aggregate, warped sparse cracks and resurfacing
+patches; concrete sidewalk and masonry use 256×256 maps with shallower
+pitting and stucco texture. The warm circuits also have paved sidewalk
+ribbons outside the existing barrier, with no physics changes.
+
+Every generated color/normal map uses mipmaps, trilinear sampling and the
+actual device limit from `renderer.capabilities.getMaxAnisotropy()`
+(defaulting to 1 if unsupported). Normal data is linear, not sRGB.
+The procedural shader projects world-space coordinates (including the
+instance transform), blends two rotated, differently scaled texture
+samples using smooth hashed noise, and adds nonperiodic macro color
+variation. This reduces visible repeating motifs and keeps the lap seam
+continuous; it is not a mathematical guarantee of invisible repetition
+under every possible camera/lighting condition.
+
+Both existing GLB architecture and streamed hotel wall batches receive
+masonry normals. The merged hotel palette stays intact, with a per-vertex
+mask making stone rougher than trim and leaving the emissive fixtures
+unchanged. Glass/window batches are not normal-mapped. The same six
+street instance batches remain; no extra wall draw calls, downloaded
+textures or new dependencies. Maps are created locally from deterministic
+height fields and owned by each track material for safe disposal.
+
+Run `node --test test/procedural-surfaces.mjs` for deterministic fields,
+wrapped gradient encoding, color space, anisotropy, shader hooks and
+wall/window/instancing coverage. The browser smoke also asserts the
+live material configuration and checks renderer errors. Actual visual
+quality and performance still require review on target GPU hardware.

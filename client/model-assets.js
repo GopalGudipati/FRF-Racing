@@ -2,6 +2,7 @@
 // triangle meshes, node TRS, metallic/roughness material slots). Rejects
 // unsupported features rather than silently producing broken meshes.
 import * as THREE from './vendor/three.module.min.js';
+import {applyProceduralSurface} from './procedural-surfaces.js';
 export const MODEL_NAMES=['sport','muscle','sedan','hatch','police','hotel','hotel-tower','palm','streetlight'];
 const cache=new Map();
 const types={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
@@ -114,7 +115,9 @@ export function staticModelInstances(name,placements,shadows=true){
   root.updateMatrixWorld(true);
   root.traverse(o=>{
     if(!o.isMesh)return;
-    const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld),mat=o.material.clone(),mesh=new THREE.InstancedMesh(geometry,mat,placements.length);
+    const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld),mat=o.material.clone();
+    if(['Stone','DecoAccent'].includes(mat.name))applyProceduralSurface(mat,'wall',{scale:mat.name==='Stone'?1:.48});
+    const mesh=new THREE.InstancedMesh(geometry,mat,placements.length);
     for(let i=0;i<placements.length;i++){
       const p=placements[i];position.set(p.x,p.y,p.z);scale.set(p.sx??1,p.sy??1,p.sz??1);e.set(0,p.rot||0,0);q.setFromEuler(e);matrix.compose(position,q,scale);mesh.setMatrixAt(i,matrix);
     }
