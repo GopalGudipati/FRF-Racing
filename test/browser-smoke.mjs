@@ -132,6 +132,8 @@ try {
   if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
   const initialHDRI=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().hdri)"));
   if(!initialHDRI||initialHDRI.exposure<.9||initialHDRI.exposure>1.2||!initialHDRI.background)fail('HDRI/ACES fallback: '+JSON.stringify(initialHDRI));
+  const shadow=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().shadows)"));
+  if(!shadow.pcss||shadow.map<512||shadow.bias>=0||shadow.normalBias<=0||shadow.contactCount<1||shadow.direction[1]<=0)fail('soft shadow rig: '+JSON.stringify(shadow));
   const detail=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().surfaceDetail)"));
   if(detail.road!==512||detail.anisotropy!==detail.maxAnisotropy||detail.maxAnisotropy<1||detail.wallBatches<1)fail('procedural surface setup: '+JSON.stringify(detail));
   const streetComparison=JSON.parse(await evalJs("window.__frfStreetBenchmark().then(r=>JSON.stringify(r))"));

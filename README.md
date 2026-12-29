@@ -445,3 +445,29 @@ behavior are unchanged. No external runtime CDN or paid dependencies.
 Run `node --test test/hdri-environment.mjs test/offline-shell.mjs` to check
 RGBE decoding, exposure calibration, weather and indoor policy, resource
 cleanup and optional offline caching.
+
+### Player-focused soft shadows
+
+Outdoor directional shadows follow the sky: the procedural sun/moon is low on
+the horizon, and an installed directional HDR panorama supplies its measured
+bright-source direction when above the horizon. Cloudy skies use a broad,
+diffuse direction instead. The shadow camera follows the player (spectated car
+when available), with a small look-ahead and light-space texel snapping to
+reduce crawling and shimmer. The bounded directional blocker search widens
+the shadow filter with blocker/receiver separation, and fades at the map edge.
+
+| Quality | Directional atlas | Streamed shadow casters | Indoor lamp budget |
+| --- | ---: | --- | ---: |
+| High | 2048 | Palms, lamps, car bodies, hotel shells | 2 |
+| Balanced | 1024 | Palms, lamps, hotel shells | 1 |
+| Low | 512 | Existing core casters | 1 |
+
+Hardware texture limits further cap the atlas. Tuned depth/normal biases limit
+self-shadow acne. A single transparent instanced ground-contact layer adds
+soft grounding under nearby vehicles, palms, lamps and hotels; airborne cars
+fade out their contact decal. It is not screen-space ambient occlusion.
+Indoor support selects existing influential non-vehicle spot/point lamps
+rather than adding a sun indoors; there are no authored indoor tracks yet.
+No new downloads, dependencies, paid services or external assets are required
+for this shadow feature. Visual quality and frame-rate should be verified on
+real desktop/mobile GPUs after the earlier local HDR files are installed.

@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../client/vendor/three.module.min.js';
+import {shadowConfig,penumbraPixels,installContactHardeningShadows,snapShadowCenter,ShadowRig,selectIndoorLamps,ContactShadows,makeContactTexture} from '../client/race-shadows.js';
+import {proceduralSunDirection} from '../client/race-visuals.js';
+
+test('bounded quality tiers and contact-hardening penumbra',()=>{
+  const h=shadowConfig(0),m=shadowConfig(1),l=shadowConfig(2);
+  assert.deepEqual([h.map,m.map,l.map],[2048,1024,512]);
+  assert.equal(shadowConfig(0,1300).map,1024);
+  assert.ok(h.texel<m.texel&&m.texel<l.texel);
+  assert.ok(penumbraPixels(8,.03,h)>penumbraPixels(.1,.03,h));
+  assert.equal(penumbraPixels(1000,.05,h),12);
+  for(const c of [h,m,l])assert.ok(c.bias<0&&c.normalBias>0);
+});
+test('r160 directional shader patch is scoped, idempotent and leaves spot lights alone',()=>{
+  const chunks={...THREE.ShaderChunk};
+  assert.equal(installContactHardeningShadows(chunks),true);
+  assert.match(chunks.lights_fragment_begin,/frfDirectionalShadow\( directionalShadowMap/);
+  assert.match(chunks.lights_fragment_begin,/getShadow\( spotShadowMap/);
+  const before=chunks.shadowmap_pars_fragment;
+  assert.equal(installContactHardeningShadows(chunks),true);
+  assert.equal(chunks.shadowmap_pars_fragment,before);
+  assert.equal(installContactHardeningShadows({shadowmap_pars_fragment:'',lights_fragment_begin:''}),false);
+});
+test('lower procedural sun and moon direction, light-space texel stabilization and player tracking',()=>{
+  const sun=new THREE.DirectionalLight(),rig=new ShadowRig(sun,{capabilities:{maxTextureSize:4096}},true);
+  const focus=new THREE.Vector3(10,0,20),direction=new THREE.Vector3().fromArray(proceduralSunDirection('sunset'));
+  rig.updateOutdoor(focus,direction,'sunset');
+  assert.ok(direction.y>0&&direction.y<.2);
+  assert.ok(sun.position.clone().sub(sun.target.position).normalize().distanceTo(direction)<1e-8);
+  assert.ok(sun.target.position.distanceTo(focus)<rig.cfg.texel);
+  const out=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),origin=new THREE.Vector3();
+  snapShadowCenter(origin,direction,rig.cfg.texel,out,right,up);
+  const tiny=right.clone().multiplyScalar(rig.cfg.texel*.2);
+  snapShadowCenter(tiny,direction,rig.cfg.texel,out,right,up);
+  assert.ok(out.length()<1e-8);
+  focus.x+=100;rig.updateOutdoor(focus,direction,'sunset');
+  assert.ok(sun.target.position.distanceTo(focus)<rig.cfg.texel);
+  let disposed=false;sun.shadow.map={dispose(){disposed=true;}};
+  rig.setQuality(2);assert.equal(sun.shadow.mapSize.x,512);assert.ok(disposed);
+  assert.ok(proceduralSunDirection('night')[1]<.4);
+});
+test('existing indoor lamps are ranked and capped; vehicle lights excluded',()=>{
+  const scene=new THREE.Scene(),sun=new THREE.DirectionalLight();scene.add(sun);
+  const a=new THREE.SpotLight(0xffffff,8,30),b=new THREE.PointLight(0xffffff,3,30),c=new THREE.SpotLight(0xffffff,100,30),d=new THREE.PointLight(0xffffff,2,30);
+  a.position.x=2;b.position.x=4;c.position.x=1;d.position.x=28;c.userData.vehicleLight=true;
+  scene.add(a,b,c,d);scene.updateMatrixWorld(true);
+  const focus=new THREE.Vector3();
+  assert.deepEqual(selectIndoorLamps([a,b,c,d],focus,2),[a,b]);
+  const rig=new ShadowRig(sun,{capabilities:{maxTextureSize:2048}},true);
+  rig.updateIndoor(scene,focus,1000);
+  assert.equal(sun.castShadow,false);assert.ok(a.castShadow&&b.castShadow&&!c.castShadow&&!d.castShadow);
+  rig.setQuality(2);rig.updateIndoor(scene,focus,1500);
+  assert.ok(a.castShadow&&!b.castShadow);
+  rig.updateOutdoor(focus,new THREE.Vector3(1,.25,0));assert.ok(sun.castShadow&&!a.castShadow);
+});
+test('one instanced contact batch with radial texture, bounded count and per-object fade',()=>{
+  const tex=makeContactTexture(16),{data}=tex.image;
+  assert.ok(data[(8*16+8)*4+1]>data[1]);tex.dispose();
+  const scene=new THREE.Scene(),contacts=new ContactShadows(scene,2);
+  contacts.begin();assert.equal(contacts.stamp(1,.05,2,0,3,5,.6),true);
+  assert.equal(contacts.stamp(1,.05,2,0,3,5,0),false);
+  assert.equal(contacts.stamp(3,.05,4,0,2,2,.3),true);
+  assert.equal(contacts.stamp(3,.05,4,0,2,2,.3),false);
+  contacts.end();assert.equal(contacts.mesh.count,2);assert.ok(Math.abs(contacts.fade.getX(1)-.3)<1e-6);
+  assert.equal(scene.children.length,1);assert.equal(contacts.mesh.castShadow,false);
+  const shader={vertexShader:THREE.ShaderLib.basic.vertexShader,fragmentShader:THREE.ShaderLib.basic.fragmentShader};
+  contacts.mesh.material.onBeforeCompile(shader);assert.match(shader.vertexShader,/vFrfContactFade=frfContactFade/);assert.match(shader.fragmentShader,/diffuseColor.a\*=vFrfContactFade/);
+  contacts.begin();contacts.end();assert.equal(contacts.mesh.count,0);contacts.dispose();assert.equal(scene.children.length,0);
+});
