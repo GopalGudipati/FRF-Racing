@@ -46,6 +46,7 @@ test('all shell assets must install before activation', async () => {
   assert.ok(good.installed.includes('./client/race-motion.js'));
   assert.ok(good.installed.includes('./client/race-visuals.js'));
   assert.ok(good.installed.includes('./client/race-world.js'));
+  assert.ok(good.installed.includes('./client/street-stream.js'));
   assert.ok(good.installed.includes('./client/model-assets.js'));
   for(const name of ['sport', 'muscle', 'sedan', 'hatch', 'police', 'hotel', 'hotel-tower', 'palm', 'streetlight'])assert.ok(good.installed.includes('./client/models/'+name+'.glb'));
   assert.ok(good.installed.includes('./client/vendor/three.module.min.js'));

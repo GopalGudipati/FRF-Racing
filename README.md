@@ -339,3 +339,39 @@ Run `node --test test/model-assets.mjs test/race-visuals.mjs` to verify the
 exported PBR values, coat extension, distinct surface families, and material
 isolation after recoloring. Normal maps and more detailed environment lighting
 are separate upgrades.
+
+### Dense streamed street and performance comparison
+
+Coast and city have deterministic curbside palms, lamps, parked sedans and
+hatchbacks, and compact Art Deco hotel fronts with individually modeled
+window panes. Harbor has palms, lamps and parked cars; natural glacier,
+canyon and forest biomes retain their existing vegetation. Objects are
+placed outside the race barrier and do not change gameplay collision.
+Palm scale, rotation and lean vary independently. A six-batch street on
+coast/city uses the original Blender meshes merged into one indexed
+geometry per model kind with small PBR palette maps (including mapped
+clearcoat). Hotel walls and window panes each get a separate batch.
+A single InstancedMesh draws each batch in the color pass, not each prop;
+other existing scenery, cars, shadows and transparency also contribute
+to the renderer's full-frame draw count.
+
+Logical placements stay fixed on the closed race circuit. A camera-space
+pool removes slots only behind a padded camera plane or past the fog
+distance, then overwrites released slots with newly relevant placements.
+It supports reversals, laps and orbit views without allocating new
+instance buffers. The same scenery is not duplicated on every lap.
+
+In the offline main menu, open Settings and select **Benchmark Street**.
+It measures the actual renderer on the current device, switching between
+the previous 100-lamp street and the new street at the same fixed camera
+pose and quality. Each variant warms up for 850 ms and samples frames for
+at least 2.2 seconds. Results show measured FPS and average draw calls
+from `renderer.info.render.calls`; the FPS counter also shows live calls.
+The browser PR workflow records the actual comparison in
+`street-performance.json` alongside gameplay screenshots. Do not
+interpret the six street batches as the draw-call count of the entire
+scene, or infer FPS from the number of instances. Real FPS depends on
+GPU, render resolution, quality, weather and other scene content.
+
+Regression: `node --test test/street-stream.mjs` verifies deterministic
+density, clearance, palette PBR, shared buffers and front/rear recycling.
