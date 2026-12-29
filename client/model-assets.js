@@ -2,6 +2,7 @@
 // triangle meshes, node TRS, metallic/roughness material slots). Rejects
 // unsupported features rather than silently producing broken meshes.
 import * as THREE from './vendor/three.module.min.js';
+import {configureEmitter} from './race-bloom.js';
 import {applyProceduralSurface} from './procedural-surfaces.js';
 export const MODEL_NAMES=['sport','muscle','sedan','hatch','police','hotel','hotel-tower','palm','streetlight'];
 const cache=new Map();
@@ -40,7 +41,7 @@ export function parseGLB(buffer){
     if(m.name==='Paint')return new THREE.MeshPhysicalMaterial({...options,clearcoat:co?.clearcoatFactor??1,clearcoatRoughness:co?.clearcoatRoughnessFactor??.075,envMapIntensity:1.3});
     if(m.name==='Glass'||m.name==='WindowGlass')options.envMapIntensity=1.25;
     if(m.name==='Rubber')options.envMapIntensity=.16;
-    return co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options);
+    return configureEmitter(co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options));
   });
   const meshes=json.meshes.map(m=>m.primitives.map(p=>{
     if((p.mode??4)!==4||p.indices===undefined||p.attributes.POSITION===undefined||p.targets?.length)throw Error('Only indexed triangles are supported');

@@ -54,35 +54,41 @@ export class RaceMotionParticles {
     const geo = new THREE.BufferGeometry();
     for (const [name, array, stride] of [
       ['position', this.positions, 3], ['aColor', this.colors, 3],
-      ['aSize', this.size, 1], ['aAlpha', this.alpha, 1],
+      ['aSize', this.size, 1], ['aAlpha', this.alpha, 1], ['aKind',this.kind,1],
     ]) geo.setAttribute(name, new THREE.BufferAttribute(array, stride).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uPixelScale: { value: 450 } },
+      uniforms: { uPixelScale: { value: 450 },uEmissionPass:{value:0} },
       vertexShader: `
         attribute vec3 aColor;
         attribute float aSize;
         attribute float aAlpha;
+        attribute float aKind;
         uniform float uPixelScale;
         varying vec3 vColor;
         varying float vAlpha;
+        varying float vKind;
         void main() {
-          vColor = aColor; vAlpha = aAlpha;
+          vColor = aColor; vAlpha = aAlpha; vKind=aKind;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
           gl_PointSize = clamp(aSize * uPixelScale / max(1.0, -mv.z), 1.0, 96.0);
         }`,
       fragmentShader: `
+        uniform float uEmissionPass;
         varying vec3 vColor;
         varying float vAlpha;
+        varying float vKind;
         void main() {
+          if(uEmissionPass>0.5 && vKind<0.5)discard;
           float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
           float soft = 1.0 - smoothstep(0.06, 1.0, r);
           if (r >= 1.0 || vAlpha < 0.003) discard;
-          gl_FragColor = vec4(vColor, soft * soft * vAlpha);
+          gl_FragColor = vec4(vColor * mix(1.,4.2,vKind), soft * soft * vAlpha);
         }`,
     });
     this.mesh = new THREE.Points(geo, mat);
+    this.mesh.userData.frfBloomParticles=true;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 3;
@@ -166,6 +172,6 @@ export class RaceMotionParticles {
     this.active = active;
     this.mesh.visible = active > 0;
     const attrs = this.mesh.geometry.attributes;
-    attrs.position.needsUpdate = attrs.aColor.needsUpdate = attrs.aSize.needsUpdate = attrs.aAlpha.needsUpdate = true;
+    attrs.position.needsUpdate = attrs.aColor.needsUpdate = attrs.aSize.needsUpdate = attrs.aAlpha.needsUpdate = attrs.aKind.needsUpdate = true;
   }
 }

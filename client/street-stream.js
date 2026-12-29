@@ -26,12 +26,13 @@ export function batchModel(name,filter=()=>true,paint=null){
   });
   if(!meshes.length)return null;
   const n=slots.size,base=new Uint8Array(n*4),mr=new Uint8Array(n*4),em=new Uint8Array(n*4),coat=new Uint8Array(n*4);
-  const emissiveScale=Math.max(1,...[...slots.keys()].map(m=>m.emissiveIntensity||0));
+  const dynamic=[...slots.keys()].some(m=>m.userData.frfEmitter?.day<1);
+  const emissiveScale=Math.max(1,...[...slots.keys()].map(m=>m.userData.frfEmitter?.peak||m.emissiveIntensity||0));
   for(const [m,i] of slots){
     const c=m.name==='Paint'&&paint!==null?new THREE.Color(paint):m.color;
     base.set(colorBytes(c),i*4);
     mr.set([255,byte(m.roughness),byte(m.metalness),255],i*4);
-    const e=m.emissive.clone().multiplyScalar(m.emissiveIntensity/emissiveScale);
+    const e=m.emissive.clone().multiplyScalar((m.userData.frfEmitter?.peak||m.emissiveIntensity)/emissiveScale);
     em.set([byte(e.r),byte(e.g),byte(e.b),255],i*4);
     coat.set([byte(m.clearcoat||0),byte(m.clearcoatRoughness||0),0,255],i*4);
   }
@@ -47,6 +48,7 @@ export function batchModel(name,filter=()=>true,paint=null){
     const cm=tex(coat);
     material=new THREE.MeshPhysicalMaterial({...options,clearcoat:1,clearcoatMap:cm,clearcoatRoughness:1,clearcoatRoughnessMap:cm});
   }else material=new THREE.MeshStandardMaterial(options);
+  if(dynamic){material.userData.frfEmitter={peak:emissiveScale,day:.08};material.emissiveIntensity=emissiveScale*.08;}
   const position=[],normal=[],uv=[],indices=[],wallMask=[];
   const detailWall=name==='hotel'&&meshes.some(o=>o.material.name==='Stone');
   const p=new THREE.Vector3(),v=new THREE.Vector3(),nm=new THREE.Matrix3();

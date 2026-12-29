@@ -471,3 +471,25 @@ rather than adding a sun indoors; there are no authored indoor tracks yet.
 No new downloads, dependencies, paid services or external assets are required
 for this shadow feature. Visual quality and frame-rate should be verified on
 real desktop/mobile GPUs after the earlier local HDR files are installed.
+
+### Selective cinematic bloom and light spill
+
+Choose **Clear**, **Dusk**, **Rain** or **Night** from the existing Weather
+selector. Lamps, hotel windows and active headlights ramp up with darkness;
+tail/brake lights, police roof lamps, energy pickups and nitro particles
+have emissive output. Police lights use a slow six-second sinusoidal cycle
+(or steady light in reduced-motion mode), not abrupt flashes.
+
+The WebGL2 renderer renders a full-resolution linear HDR beauty image and a
+separate lower-resolution emission mask with opaque scene occlusion. A
+1.25 linear peak-channel threshold, soft knee, separable blur and capped
+additive composite feed ACES once; non-emitting sky, paint and roads never
+enter the halo pass. Smoke is excluded from the nitro emission pass. The
+mask is half, 38% or quarter resolution by graphics quality. Devices without
+renderable half-float targets retain the ordinary renderer and emissive
+materials. Photo mode uses the same composite; draw-call counters count all
+passes. A fixed three-light pool (two balanced, one low) softly transitions
+between nearby streetlamp fixtures; the player headlight also illuminates the
+road. Weather selection changes the environment image immediately, while
+emissive and direct-light brightness ease toward their targets. No new assets,
+dependencies, advertising or purchases.
