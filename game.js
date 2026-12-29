@@ -4,6 +4,7 @@ import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometr
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
 import { SelectiveBloom, LampSpill, darknessFor, policeLevel, smoothLight, setEmitterDarkness } from './client/race-bloom.js';
 import { ScreenSpaceReflections } from './client/race-reflections.js';
+import { VolumetricBeams, projectedBeam } from './client/race-volumetrics.js';
 import { ShadowRig, ContactShadows, installContactHardeningShadows } from './client/race-shadows.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
@@ -35,7 +36,7 @@ const DOM_IDS = ['game-container', 'loadError', 'hud', 'menu', 'results', 'pause
   'wrongWay', 'minimap', 'modeTxt', 'boostFx', 'motionFx', 'motionSelect', 'resultsTitle', 'resultsSummary', 'resultSaved', 'onlineStatus',
   'findRaceBtn', 'practiceBtn', 'practiceDifficulty', 'trackSelect', 'weatherSelect', 'lapsSelect', 'regionSelect', 'nameInput', 'swatches', 'lobbyList',
   'helpBtn', 'helpPanel', 'historyBtn', 'historyBox', 'resumeBtn', 'restartBtn', 'quitBtn', 'againBtn', 'rematchBtn', 'rematchStatus',
-  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'reflectionsToggle', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
+  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'reflectionsToggle', 'volumetricsToggle', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
 function cacheDom() {
   for (const id of DOM_IDS) el[id] = $(id);
   el.resultsBody = document.querySelector('#resultsTable tbody');
@@ -105,7 +106,7 @@ function applyQuality() {
     renderer.setPixelRatio(PIXEL_RATIOS[quality.level]);
     if (motionParticles) motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
     applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);volumetrics?.setQuality(quality.level);
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -151,7 +152,7 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
 let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
-let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null,reflections=null;
+let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null,reflections=null,volumetrics=null;
 let lightDarkness=darknessFor(state.weather),sunTarget=0,hemiTarget=0,lightingReady=false;
 const sunColorTarget=new THREE.Color();
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
@@ -210,6 +211,7 @@ function initThree() {
   scene.add(hemiLight);
   bloom=new SelectiveBloom(renderer);bloom.setQuality(quality.level);
   reflections=new ScreenSpaceReflections(renderer);reflections.setQuality(quality.level);
+  volumetrics=new VolumetricBeams(renderer,scene);volumetrics.setQuality(quality.level);
   lampSpill=new LampSpill(scene);
 
   addEventListener('resize', () => {
@@ -217,7 +219,7 @@ function initThree() {
     camera.fov = camera.aspect < 1 ? 74 : 62; // widen portrait phones so grid neighbours don't fill the frame
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();reflections?.resize();
+    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();reflections?.resize();volumetrics?.resize();
   });
 }
 
@@ -807,7 +809,7 @@ function buildScenery() {
   raceWorld = buildWorld(samples,state.trackId,RUNOFF_MAX);
   trackGroup.add(raceWorld.group);
   applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);volumetrics?.setQuality(quality.level);
   applyAtmosphere();
   // Modelled lamps face inward toward the pavement, instanced by primitive
   // and placed entirely outside the existing physics barrier.
@@ -1448,7 +1450,7 @@ function beep(freq = 440, dur = 0.12, vol = 0.16, type = 'square') {
   } catch (e) {}
 }
 /* Persisted settings (localStorage): quality cap, default camera, mute. */
-const settings = { motion: 'auto', practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1, ssr: true };
+const settings = { motion: 'auto', practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1, ssr: true, volumetrics: true };
 function loadSettings() {
   try { Object.assign(settings, JSON.parse(localStorage.getItem('frf_settings') || '{}')); } catch (e) {}
   settings.practiceDifficulty = normalizePracticeDifficulty(settings.practiceDifficulty);
@@ -1465,6 +1467,7 @@ function loadSettings() {
   }
   settings.showFps = !!settings.showFps;
   settings.ssr = settings.ssr !== false;
+  settings.volumetrics=settings.volumetrics!==false;
   applyFpsVisibility();
   if (![0.85, 1, 1.2].includes(settings.hudScale)) settings.hudScale = 1;
   applyHudScale();
@@ -1561,6 +1564,7 @@ function renderKeyBinds() {
 function syncSettingsUI() {
   if (el.qualitySelect) el.qualitySelect.value = settings.quality;
   if (el.reflectionsToggle) el.reflectionsToggle.checked = settings.ssr;
+  if(el.volumetricsToggle)el.volumetricsToggle.checked=settings.volumetrics;
   if (el.motionSelect) el.motionSelect.value = settings.motion;
   if (el.camSelect) el.camSelect.value = String(settings.cam);
   if (el.muteToggle) el.muteToggle.textContent = state.muted ? '🔇 MUTED' : '🔊 SOUND ON';
@@ -2325,7 +2329,7 @@ function updatePhotoCamera(dt) {
   camera.lookAt(_v2);
 }
 function savePhotoPng() {
-  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
+  bloom.render(scene,camera,lightDarkness);
   renderer.domElement.toBlob(blob => {
     if (!blob) return;
     const a = document.createElement('a');
@@ -4228,6 +4232,7 @@ function wireMenu() {
   });
   $('qualitySelect').addEventListener('change', ev => { settings.quality = ev.target.value; applyQualitySetting(); saveSettings(); });
   el.reflectionsToggle?.addEventListener('change',ev=>{settings.ssr=!!ev.target.checked;saveSettings();});
+  el.volumetricsToggle?.addEventListener('change',ev=>{settings.volumetrics=!!ev.target.checked;saveSettings();});
   el.motionSelect.addEventListener('change', ev => {
     settings.motion = ev.target.value === 'reduced' ? 'reduced' : 'auto';
     syncMotionPreference(); saveSettings();
@@ -4395,7 +4400,7 @@ function renderStreetBenchmark(){
     streetBenchmark=null;b.resolve(null);return;
   }
   updateShadowFrame();
-  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
+  bloom.render(scene,camera,lightDarkness);
   const now=performance.now();
   if(now-b.started<850)return; // shader warmup for each variant
   if(!b.measureStart){b.measureStart=now;return;}
@@ -4414,6 +4419,24 @@ function renderStreetBenchmark(){
 }
 
 /* ============================== Main loop ============================== */
+const beamOrigin=V(0,0,0),beamTarget=V(0,0,0),beamWorldOrigin=[0,0,0],beamWorldTarget=[0,0,0];
+function buildVisibleBeams(){
+  const out=[];
+  if(player&&lightDarkness>.04){
+    player.mesh.localToWorld(beamOrigin.set(0,1.3,2.6));player.mesh.localToWorld(beamTarget.set(0,-1.3,68));
+    beamWorldOrigin[0]=beamOrigin.x;beamWorldOrigin[1]=beamOrigin.y;beamWorldOrigin[2]=beamOrigin.z;
+    beamWorldTarget[0]=beamTarget.x;beamWorldTarget[1]=beamTarget.y;beamWorldTarget[2]=beamTarget.z;
+    out.push(projectedBeam(camera,beamWorldOrigin,beamWorldTarget,0xffe8b4,1));
+  }
+  // The lighthouse beam sweeps across the existing harbor water, and only
+  // appears when the waterline and beam are inside the active camera view.
+  if(state.trackId==='coast'||state.trackId==='harbor'){
+    const x=raceWorld?.water?.position.x||0,z=raceWorld?.water?.position.z||0;
+    const angle=state.raceTime*.11;
+    out.push(projectedBeam(camera,[x,25,z],[x+Math.sin(angle)*230,3,z+Math.cos(angle)*230],0xcfe6ff,.42));
+  }
+  return out;
+}
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -4511,7 +4534,10 @@ function animate() {
   if (state._photo) updatePhotoCamera(dt); // paused world frozen, orbit cam still frames the shot
   if(street?.group.visible)street.update(camera,scene.fog?.far||420,quality.level);
   updateShadowFrame();
-  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
+  const beamList=buildVisibleBeams();
+  volumetrics.setBeams(beamList,scene.fog?.color||0xbac8d2,lightDarkness,state.raceTime);
+  volumetrics.render(scene,camera,beamList,state.weather,state.raceTime,!!settings.volumetrics);
+
 }
 
 /* ============================== Boot ============================== */
@@ -4571,6 +4597,7 @@ try {
       hdri:skyEnvironment?.debug()||null,
       shadows:{...shadowRig.debug(),contactCount:contactShadows.mesh.count},
       reflections:reflections.debug(),
+      volumetrics:volumetrics.debug(),
       bloom:{...bloom.debug(),spillLights:lampSpill.slots.filter(s=>s.light.intensity>1).length},
       surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
