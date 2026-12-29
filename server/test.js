@@ -1050,7 +1050,7 @@ async function main() {
     }
     const head = await fetch(base + '/game.js', { method: 'HEAD' });
     assert(head.status === 200 && (await head.text()) === '', 'public game asset supports HEAD');
-    for (const pathname of ['/client/trackdefs.js', '/client/race-motion.js', '/client/race-visuals.js', '/client/race-world.js', '/client/model-assets.js', '/client/models/sport.glb', '/client/models/muscle.glb', '/client/models/sedan.glb', '/client/models/hatch.glb', '/client/models/police.glb', '/client/models/hotel.glb', '/client/models/hotel-tower.glb', '/client/models/palm.glb', '/client/models/streetlight.glb', '/style.css', '/privacy.html', '/terms.html', '/client/vendor/three.module.min.js', '/client/vendor/THREE-LICENSE.txt']) {
+    for (const pathname of ['/client/trackdefs.js', '/client/race-motion.js', '/client/race-visuals.js', '/client/race-world.js', '/client/model-assets.js', '/client/street-stream.js', '/client/procedural-surfaces.js', '/client/models/sport.glb', '/client/models/muscle.glb', '/client/models/sedan.glb', '/client/models/hatch.glb', '/client/models/police.glb', '/client/models/hotel.glb', '/client/models/hotel-tower.glb', '/client/models/palm.glb', '/client/models/streetlight.glb', '/style.css', '/privacy.html', '/terms.html', '/client/vendor/three.module.min.js', '/client/vendor/THREE-LICENSE.txt']) {
       assert((await fetch(base + pathname)).status === 200, 'public game asset remains accessible: ' + pathname);
     }
 

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SPORT_SECTIONS,MUSCLE_SECTIONS,SPORT_CABIN,MUSCLE_CABIN,loftGeometry,roofStripeGeometry,roadTexture,panoramaTexture,weatherSurface,wheelFaceGeometry,facadeTexture} from '../client/race-visuals.js';
+import {SPORT_SECTIONS,MUSCLE_SECTIONS,SPORT_CABIN,MUSCLE_CABIN,loftGeometry,roofStripeGeometry,roadTexture,panoramaTexture,weatherSurface,wheelFaceGeometry,facadeTexture,SURFACE_PROFILES,surfaceMaterial} from '../client/race-visuals.js';
 test('original shells are closed indexed meshes with finite outward normals and distinct silhouettes',()=>{
   for(const sections of [SPORT_SECTIONS,MUSCLE_SECTIONS,SPORT_CABIN,MUSCLE_CABIN]){
     const g=loftGeometry(sections),p=g.attributes.position,n=g.attributes.normal;
@@ -44,4 +44,24 @@ test('wheel face is a single geometry with matching vertex colors and opposite a
   assert.equal(a.attributes.position.count,b.attributes.position.count);
   assert.ok(a.boundingSphere.center.x<0 && b.boundingSphere.center.x>0);
   a.dispose();b.dispose();
+});
+
+test('physical material families use explicit distinct roughness and calibrated metalness',()=>{
+  const roughness=new Set();
+  for(const [role,profile] of Object.entries(SURFACE_PROFILES)){
+    const mat=surfaceMaterial(role);
+    assert.ok(mat.isMeshStandardMaterial,role);
+    assert.ok(profile.roughness>=0&&profile.roughness<=1&&!roughness.has(profile.roughness),role);
+    roughness.add(profile.roughness);
+    assert.ok(profile.metalness>=0&&profile.metalness<=1,role);
+    mat.dispose();
+  }
+  const paint=surfaceMaterial('paint',{color:0xff0000});
+  assert.ok(paint.isMeshPhysicalMaterial&&paint.clearcoat===1&&paint.clearcoatRoughness<.1);
+  assert.equal(paint.color.getHex(),0xff0000);
+  for(const role of ['alloy','wheelFace','lampPole','gatePole','support'])assert.equal(SURFACE_PROFILES[role].metalness,1);
+  for(const role of ['rubber','glass','concrete','facade','water','asphalt'])assert.equal(SURFACE_PROFILES[role].metalness,0);
+  assert.ok(SURFACE_PROFILES.rubber.roughness>.9&&SURFACE_PROFILES.glass.roughness<.12&&SURFACE_PROFILES.facade.roughness>.85);
+  assert.equal(weatherSurface('rain').metalness,0);
+  assert.throws(()=>surfaceMaterial('unknown'),/Unknown PBR/);
 });

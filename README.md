@@ -320,3 +320,92 @@ them together. The existing procedural geometry remains an emergency
 fallback if assets fail to load; the browser smoke requires all nine GLBs.
 Mobile FPS, actual gameplay frames and lighting quality must still be
 reviewed before claiming commercial-game visual parity.
+
+### Physically based material calibration
+
+Every solid racing surface uses a lit PBR material. Blender exports its paint
+with a clearcoat layer (base roughness 0.18, coat roughness 0.075), bare alloy
+and streetlight metal with metalness 1, dark smooth non-metallic glass,
+rough non-metallic tire rubber, and matte masonry. The renderer preserves
+the GLB values and uses calibrated `SURFACE_PROFILES` for track furniture,
+terrain, water and fallback vehicles. Each surface family has its own
+roughness; repeated objects of the same substance share their material.
+The painted portions of metal structures remain dielectric rather than
+pretending to be exposed metal. Rain changes asphalt roughness, not its
+metalness. Additive beams, particle effects, UI labels and ghost/feedback
+effects remain rendering effects rather than physical surfaces.
+
+Run `node --test test/model-assets.mjs test/race-visuals.mjs` to verify the
+exported PBR values, coat extension, distinct surface families, and material
+isolation after recoloring. Normal maps and more detailed environment lighting
+are separate upgrades.
+
+### Dense streamed street and performance comparison
+
+Coast and city have deterministic curbside palms, lamps, parked sedans and
+hatchbacks, and compact Art Deco hotel fronts with individually modeled
+window panes. Harbor has palms, lamps and parked cars; natural glacier,
+canyon and forest biomes retain their existing vegetation. Objects are
+placed outside the race barrier and do not change gameplay collision.
+Palm scale, rotation and lean vary independently. A six-batch street on
+coast/city uses the original Blender meshes merged into one indexed
+geometry per model kind with small PBR palette maps (including mapped
+clearcoat). Hotel walls and window panes each get a separate batch.
+A single InstancedMesh draws each batch in the color pass, not each prop;
+other existing scenery, cars, shadows and transparency also contribute
+to the renderer's full-frame draw count.
+
+Logical placements stay fixed on the closed race circuit. A camera-space
+pool removes slots only behind a padded camera plane or past the fog
+distance, then overwrites released slots with newly relevant placements.
+It supports reversals, laps and orbit views without allocating new
+instance buffers. The same scenery is not duplicated on every lap.
+
+In the offline main menu, open Settings and select **Benchmark Street**.
+It measures the actual renderer on the current device, switching between
+the previous 100-lamp street and the new street at the same fixed camera
+pose and quality. Each variant warms up for 850 ms and samples frames for
+at least 2.2 seconds. Results show measured FPS and average draw calls
+from `renderer.info.render.calls`; the FPS counter also shows live calls.
+The browser PR workflow records the actual comparison in
+`street-performance.json` alongside gameplay screenshots. Do not
+interpret the six street batches as the draw-call count of the entire
+scene, or infer FPS from the number of instances. Real FPS depends on
+GPU, render resolution, quality, weather and other scene content.
+
+Regression: `node --test test/street-stream.mjs` verifies deterministic
+density, clearance, palette PBR, shared buffers and front/rear recycling.
+
+### Procedural normal maps and non-repeating surface detail
+
+Road and sidewalk materials now use original, deterministic height fields
+generated in JavaScript, then convert the height gradients into
+tangent-space normal textures with wrapped central differences. Asphalt
+uses a 512×512 map with aggregate, warped sparse cracks and resurfacing
+patches; concrete sidewalk and masonry use 256×256 maps with shallower
+pitting and stucco texture. The warm circuits also have paved sidewalk
+ribbons outside the existing barrier, with no physics changes.
+
+Every generated color/normal map uses mipmaps, trilinear sampling and the
+actual device limit from `renderer.capabilities.getMaxAnisotropy()`
+(defaulting to 1 if unsupported). Normal data is linear, not sRGB.
+The procedural shader projects world-space coordinates (including the
+instance transform), blends two rotated, differently scaled texture
+samples using smooth hashed noise, and adds nonperiodic macro color
+variation. This reduces visible repeating motifs and keeps the lap seam
+continuous; it is not a mathematical guarantee of invisible repetition
+under every possible camera/lighting condition.
+
+Both existing GLB architecture and streamed hotel wall batches receive
+masonry normals. The merged hotel palette stays intact, with a per-vertex
+mask making stone rougher than trim and leaving the emissive fixtures
+unchanged. Glass/window batches are not normal-mapped. The same six
+street instance batches remain; no extra wall draw calls, downloaded
+textures or new dependencies. Maps are created locally from deterministic
+height fields and owned by each track material for safe disposal.
+
+Run `node --test test/procedural-surfaces.mjs` for deterministic fields,
+wrapped gradient encoding, color space, anisotropy, shader hooks and
+wall/window/instancing coverage. The browser smoke also asserts the
+live material configuration and checks renderer errors. Actual visual
+quality and performance still require review on target GPU hardware.

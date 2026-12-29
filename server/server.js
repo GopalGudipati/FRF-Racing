@@ -51,7 +51,7 @@ const ROOT = path.join(__dirname, '..');
 // New browser assets must be deliberately added here (and to the offline shell).
 const PUBLIC_GAME_FILES = new Set([
   'index.html', 'game.js', 'style.css', 'sw.js', 'manifest.webmanifest',
-  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js',
+  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js', 'client/street-stream.js', 'client/procedural-surfaces.js',
   'client/models/sport.glb', 'client/models/muscle.glb', 'client/models/sedan.glb', 'client/models/hatch.glb', 'client/models/police.glb', 'client/models/hotel.glb', 'client/models/hotel-tower.glb', 'client/models/palm.glb', 'client/models/streetlight.glb',
   'assets/icon.png', 'assets/splash.png',
   'client/vendor/three.module.min.js', 'client/vendor/THREE-LICENSE.txt',

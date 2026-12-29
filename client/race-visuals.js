@@ -1,6 +1,62 @@
 // FRF original procedural render assets. No downloads or licensed car designs.
 import * as THREE from './vendor/three.module.min.js';
 
+// Calibrated material families: all physical meshes are lit PBR. Repeated
+// instances of the same substance intentionally share one material.
+export const SURFACE_PROFILES = Object.freeze(Object.fromEntries(Object.entries({
+  paint:{metalness:.55,roughness:.18,clearcoat:1,clearcoatRoughness:.075,envMapIntensity:1.3},
+  glass:{color:0x172737,metalness:0,roughness:.095,envMapIntensity:1.25},
+  rubber:{color:0x15161a,metalness:0,roughness:.94,envMapIntensity:.16},
+  trim:{color:0x20232b,metalness:0,roughness:.49},
+  alloy:{color:0xa9b3be,metalness:1,roughness:.23},
+  wheelFace:{vertexColors:true,metalness:1,roughness:.255},
+  livery:{metalness:0,roughness:.32},
+  headlight:{color:0xfff6c9,metalness:0,roughness:.13,emissive:0xfff6c9,emissiveIntensity:.7},
+  taillight:{color:0xff2233,metalness:0,roughness:.165,emissive:0xff2233,emissiveIntensity:1},
+  ground:{metalness:0,roughness:.98,envMapIntensity:.12},
+  asphalt:{metalness:0,roughness:.87,envMapIntensity:.22},
+  apron:{metalness:0,roughness:.95,envMapIntensity:.14},
+  edgePaint:{metalness:0,roughness:.68,envMapIntensity:.14},
+  curb:{metalness:0,roughness:.81},
+  lanePaint:{metalness:0,roughness:.71},
+  barrier:{metalness:0,roughness:.76},
+  startLine:{metalness:0,roughness:.69},
+  gantry:{metalness:0,roughness:.54},
+  gantryBeam:{metalness:0,roughness:.57},
+  gatePole:{metalness:1,roughness:.385},
+  gateGlass:{metalness:0,roughness:.22},
+  ramp:{metalness:0,roughness:.64},
+  trafficCone:{metalness:0,roughness:.61},
+  lampPole:{metalness:1,roughness:.37},
+  lampLens:{metalness:0,roughness:.205},
+  concrete:{metalness:0,roughness:.89},
+  roof:{metalness:0,roughness:.79},
+  support:{metalness:1,roughness:.42},
+  terrain:{metalness:0,roughness:.99,envMapIntensity:.18},
+  bark:{metalness:0,roughness:.96,envMapIntensity:.18},
+  foliage:{metalness:0,roughness:.73,envMapIntensity:.18},
+  rock:{metalness:0,roughness:.92,envMapIntensity:.18},
+  ice:{metalness:0,roughness:.35,envMapIntensity:.65},
+  facade:{metalness:0,roughness:.90,envMapIntensity:.22},
+  warehouseRoof:{metalness:0,roughness:.82,envMapIntensity:.18},
+  container:{metalness:0,roughness:.62,envMapIntensity:.4},
+  paintedCrane:{metalness:0,roughness:.53,envMapIntensity:.4},
+  water:{metalness:0,roughness:.19,envMapIntensity:1},
+  editorRoad:{metalness:0,roughness:.86},
+  editorMarker:{metalness:0,roughness:.47},
+  pickupPad:{metalness:0,roughness:.34},
+  pickupGem:{metalness:0,roughness:.12},
+}).map(([name,options])=>[name,Object.freeze(options)])));
+
+export function surfaceMaterial(role,options={}) {
+  const profile=SURFACE_PROFILES[role];
+  if(!profile)throw Error('Unknown PBR surface: '+role);
+  const Material=profile.clearcoat!==undefined?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial;
+  const material=new Material({name:role,...profile,...options});
+  material.userData.surface=role;
+  return material;
+}
+
 export const SPORT_SECTIONS = [
   [-2.28, .73, .36, .68], [-2.16, .96, .24, .79], [-1.58, 1.03, .22, .88],
   [-.75, .98, .23, .85], [.25, .94, .23, .78], [1.28, 1.02, .21, .83],
@@ -78,8 +134,8 @@ export function roadTexture(seed=8172, size=256) {
 }
 
 export function weatherSurface(weather) {
-  return weather==='rain' ? {roughness:.28,metalness:.23,envMapIntensity:.75}
-    : {roughness:.87,metalness:.035,envMapIntensity:.22};
+  return weather==='rain' ? {roughness:.28,metalness:0,envMapIntensity:.75}
+    : {...SURFACE_PROFILES.asphalt};
 }
 
 // Original panorama: horizon haze, sun disc, broad highlight and layered

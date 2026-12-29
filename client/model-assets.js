@@ -2,6 +2,7 @@
 // triangle meshes, node TRS, metallic/roughness material slots). Rejects
 // unsupported features rather than silently producing broken meshes.
 import * as THREE from './vendor/three.module.min.js';
+import {applyProceduralSurface} from './procedural-surfaces.js';
 export const MODEL_NAMES=['sport','muscle','sedan','hatch','police','hotel','hotel-tower','palm','streetlight'];
 const cache=new Map();
 const types={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
@@ -35,11 +36,11 @@ export function parseGLB(buffer){
       emissive:new THREE.Color().setRGB(...e),emissiveIntensity:m.extensions?.KHR_materials_emissive_strength?.emissiveStrength??1,
       side:m.doubleSided?THREE.DoubleSide:THREE.FrontSide,transparent:m.alphaMode==='BLEND',opacity:c[3]};
     if(m.alphaMode==='MASK')options.alphaTest=m.alphaCutoff??.5;
-    const mat=co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options);
-    if(mat.name==='Paint') { // preserve the existing clear-coated garage paint.
-      const paint=new THREE.MeshPhysicalMaterial({...options,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.3});mat.dispose();return paint;
-    }
-    return mat;
+    // Honor the exported clearcoat, preserving a coated finish for older cached cars.
+    if(m.name==='Paint')return new THREE.MeshPhysicalMaterial({...options,clearcoat:co?.clearcoatFactor??1,clearcoatRoughness:co?.clearcoatRoughnessFactor??.075,envMapIntensity:1.3});
+    if(m.name==='Glass'||m.name==='WindowGlass')options.envMapIntensity=1.25;
+    if(m.name==='Rubber')options.envMapIntensity=.16;
+    return co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options);
   });
   const meshes=json.meshes.map(m=>m.primitives.map(p=>{
     if((p.mode??4)!==4||p.indices===undefined||p.attributes.POSITION===undefined||p.targets?.length)throw Error('Only indexed triangles are supported');
@@ -114,7 +115,9 @@ export function staticModelInstances(name,placements,shadows=true){
   root.updateMatrixWorld(true);
   root.traverse(o=>{
     if(!o.isMesh)return;
-    const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld),mat=o.material.clone(),mesh=new THREE.InstancedMesh(geometry,mat,placements.length);
+    const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld),mat=o.material.clone();
+    if(['Stone','DecoAccent'].includes(mat.name))applyProceduralSurface(mat,'wall',{scale:mat.name==='Stone'?1:.48});
+    const mesh=new THREE.InstancedMesh(geometry,mat,placements.length);
     for(let i=0;i<placements.length;i++){
       const p=placements[i];position.set(p.x,p.y,p.z);scale.set(p.sx??1,p.sy??1,p.sz??1);e.set(0,p.rot||0,0);q.setFromEuler(e);matrix.compose(position,q,scale);mesh.setMatrixAt(i,matrix);
     }

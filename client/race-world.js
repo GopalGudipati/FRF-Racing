@@ -3,7 +3,8 @@
 // outside a generously padded road corridor and never enters physics.
 import * as THREE from './vendor/three.module.min.js';
 import { staticModelInstances, modelTemplate } from './model-assets.js';
-import { seededRandom, roadTexture, facadeTexture } from './race-visuals.js';
+import { seededRandom, roadTexture, facadeTexture, surfaceMaterial } from './race-visuals.js';
+import {applyProceduralSurface,surfaceAnisotropy} from './procedural-surfaces.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -80,13 +81,13 @@ export function pavedRibbonGeometry(samples,tangents,halfWidth,length,across=24,
     const k=i%samples.length, p=samples[k],t=tangents[k],s=i/samples.length*length;
     for(let j=0;j<=across;j++){
       const v=j/across*2-1,l=v*halfWidth;
-      pos.push(p.x-t.z*l,y,p.z+t.x*l);
+      const wx=p.x-t.z*l,wz=p.z+t.x*l;
+      pos.push(wx,y,wz);
       uv.push((l+halfWidth)/2.5,s/2.5);
       const lane=Math.exp(-Math.pow((Math.abs(v)-.43)/.22,2));
       const rubber=Math.exp(-Math.pow((Math.abs(v)-.72)/.075,2));
-      // Periodic longitudinal modulation is continuous at the seam.
-      const phase=k/samples.length*Math.PI*2;
-      const repair=.035*Math.sin(phase*19+v*8)+.029*Math.cos(phase*43-v*9);
+      // Nonperiodic world-space repair color is still continuous at the lap seam.
+      const repair=.09*(noise(wx*.09,wz*.09)-.5)+.05*(noise(wx*.27,wz*.27)-.5);
       const shade=clamp(.91-.22*lane-.12*rubber+repair+.035*Math.cos(v*32),.48,1);
       colors.push(shade,shade*.985,shade*.97);
       if(i<samples.length&&j<across){
@@ -114,7 +115,6 @@ function instances(geo,mat,items,shadows=false){
   m.castShadow=shadows;m.receiveShadow=true;m.computeBoundingSphere();return m;
 }
 function add(group,mesh){if(mesh)group.add(mesh);}
-function standard(options={}){return new THREE.MeshStandardMaterial({roughness:.83,envMapIntensity:.18,...options});}
 function makePlants(group,samples,sampler,theme,rand){
   const cfg=sampler.cfg;if(!cfg.count)return;
   const trunks=[],crowns=[],rocks=[],palms=[];
@@ -146,9 +146,9 @@ function makePlants(group,samples,sampler,theme,rand){
   // Retain the same deterministic vegetation ordering at each quality tier.
   // Terrain, buildings and barriers never disappear when the GPU is slow.
   const plantMeshes=[
-    instances(new THREE.CylinderGeometry(.75,1,1,7),standard({color:0xffffff}),trunks,true),
-    instances(cfg.trees==='pine'?new THREE.ConeGeometry(1,1,9,2):new THREE.IcosahedronGeometry(1,0),standard({color:0xffffff,roughness:1}),crowns,true),
-    instances(new THREE.DodecahedronGeometry(1,1),standard({color:0xffffff,roughness:1}),rocks,true),
+    instances(new THREE.CylinderGeometry(.75,1,1,7),surfaceMaterial('bark',{color:0xffffff}),trunks,true),
+    instances(cfg.trees==='pine'?new THREE.ConeGeometry(1,1,9,2):new THREE.IcosahedronGeometry(1,0),surfaceMaterial('foliage',{color:0xffffff}),crowns,true),
+    instances(new THREE.DodecahedronGeometry(1,1),surfaceMaterial(cfg.trees==='ice'?'ice':'rock',{color:0xffffff}),rocks,true),
   ];
   for(const m of [...plantMeshes,...staticModelInstances('palm',palms,true)])if(m){m.userData.worldPopulation=m.count;add(group,m);}
 
@@ -180,14 +180,14 @@ function makeDistrict(group,samples,sampler,theme,rand){
       group.add(...staticModelInstances(name,placements,true));
     }
   }else{
-    const facade=facadeTexture();
-    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,map:facade,roughness:.42,metalness:.22,envMapIntensity:.6}),blocks,true));
-    if(!blocks.length)facade.dispose();
-    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff}),roofs,true));
+    const facade=facadeTexture();facade.anisotropy=surfaceAnisotropy();
+    if(blocks.length)add(group,instances(new THREE.BoxGeometry(1,1,1),applyProceduralSurface(surfaceMaterial('facade',{color:0xffffff,map:facade}),'wall',{scale:.45}),blocks,true));
+    else facade.dispose();
+    add(group,instances(new THREE.BoxGeometry(1,1,1),surfaceMaterial('warehouseRoof',{color:0xffffff}),roofs,true));
   }
   if(theme==='harbor'){
     const tex=roadTexture(879,128);tex.repeat.set(12,1);
-    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,map:tex,metalness:.22,roughness:.62}),containers,true));
+    add(group,instances(new THREE.BoxGeometry(1,1,1),surfaceMaterial('container',{color:0xffffff,map:tex}),containers,true));
     if(!containers.length)tex.dispose();
     const east=sampler.east-5;
     for(const z of [-110,0,110]){
@@ -196,7 +196,7 @@ function makeDistrict(group,samples,sampler,theme,rand){
       craneBeams.push({x:east+5,y:32,z,sx:29,sy:1.6,sz:1.6,color:0xe2af47});
       craneBeams.push({x:east+18,y:21,z,sx:.14,sy:20,sz:.14,color:0x303a42});
     }
-    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,metalness:.25}),craneBeams,true));
+    add(group,instances(new THREE.BoxGeometry(1,1,1),surfaceMaterial('paintedCrane',{color:0xffffff}),craneBeams,true));
   }
 }
 export function buildWorld(samples,theme,wall=19){
@@ -207,7 +207,7 @@ export function buildWorld(samples,theme,wall=19){
   let terrain=null,water=null;
   if(sampler.cfg.height){
     const tex=roadTexture(794,128);tex.repeat.set(105,105);
-    terrain=new THREE.Mesh(terrainGeometry(samples,theme,wall),standard({color:0xffffff,vertexColors:true,map:tex,bumpMap:tex,bumpScale:.16,roughness:1}));
+    terrain=new THREE.Mesh(terrainGeometry(samples,theme,wall),surfaceMaterial('terrain',{color:0xffffff,vertexColors:true,map:tex,bumpMap:tex,bumpScale:.16}));
     terrain.receiveShadow=true;group.add(terrain);
     makePlants(group,samples,sampler,theme,rand);
     if(theme==='coast'&&modelTemplate('hotel')){
@@ -220,7 +220,7 @@ export function buildWorld(samples,theme,wall=19){
     const tex=roadTexture(5292,128);tex.repeat.set(width/9,130);
     // Water exists beyond the maximum track x plus 45 metres. Its surface is
     // deliberately above the flat floor but never intersects the race.
-    water=new THREE.Mesh(new THREE.PlaneGeometry(width,700),standard({color:theme==='coast'?0x207a91:0x31576e,map:tex,bumpMap:tex,bumpScale:.13,roughness:.23,metalness:.46,envMapIntensity:1}));
+    water=new THREE.Mesh(new THREE.PlaneGeometry(width,700),surfaceMaterial('water',{color:theme==='coast'?0x207a91:0x31576e,map:tex,bumpMap:tex,bumpScale:.13}));
     water.rotation.x=-Math.PI/2;water.position.set(sampler.east+width/2,.045,0);group.add(water);
   }
   return {group,terrain,water,theme};
