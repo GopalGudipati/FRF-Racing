@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } from './client/race-motion.js';
-import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, panoramaTexture, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial } from './client/race-visuals.js';
+import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
+import { LocalHDRIEnvironment, HDRI_PRESETS, selectHDRIPreset } from './client/hdri-environment.js';
 import { loadModels, modelCount, instantiateCarModel, staticModelInstances } from './client/model-assets.js';
 import { TRACK_DEFS, CAR_COLORS, BOT_NAMES, normalizePracticeDifficulty, practiceBotSkill } from './client/trackdefs.js';
 
@@ -145,7 +146,7 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
-let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyTexture = null, skyKey = ''; // per-track atmosphere refs
+let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
 let carGroups = [], racers = [], player = null;
 let pickups = [], obstacles = [], rampS = [], checkpointGates = [];
@@ -183,6 +184,7 @@ function initThree() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8ec9ee);
   scene.fog = new THREE.Fog(0x8ec9ee, 140, 420);
+  skyEnvironment=new LocalHDRIEnvironment(scene,renderer,{onChange:()=>applySkyLighting()});
   motionParticles = new RaceMotionParticles(scene);
   motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
 
@@ -225,25 +227,28 @@ function applyAtmosphere() {
   const pal = def.palette;
   const sky = w.sky !== undefined ? w.sky : pal.sky;
   const lightColor = w.sun !== undefined ? w.sun : pal.sun;
-  const key = sky + ':' + lightColor + ':' + state.weather;
-  if (key !== skyKey) {
-    const next = panoramaTexture(sky, lightColor, state.weather);
-    scene.background = next; scene.environment = next;
-    if (skyTexture) skyTexture.dispose();
-    skyTexture = next; skyKey = key;
-  }
+  const indoor=def.indoor===true;
+  const mood=selectHDRIPreset(state.weather,state.trackId,indoor);
+  skyEnvironment?.set({mood,sky,sun:lightColor,weather:state.weather,indoor});
   if (roadMat) Object.assign(roadMat, weatherSurface(state.weather));
   if (raceWorld?.terrain) raceWorld.terrain.material.color.setRGB(w.groundMul || 1,w.groundMul || 1,w.groundMul || 1);
-  // The sky and reflections use the same procedural panorama. The fog
-  // remains keyed to the track palette for legibility in poor weather.
+  // Fog, weather grip, ground and road wetness remain track controlled.
+  // Once an HDRI is available, the fog tint is blended toward its horizon.
   if (scene.fog) {
     scene.fog.color.set(sky);
     scene.fog.near = w.fog ? Math.min(pal.fog[0], w.fog[0]) : pal.fog[0];
     scene.fog.far = w.fog ? Math.min(pal.fog[1], w.fog[1]) : pal.fog[1];
   }
   if (groundMat) { groundMat.color.set(pal.ground); if (w.groundMul) groundMat.color.multiplyScalar(w.groundMul); }
-  if (sunLight) { sunLight.color.set(w.sun !== undefined ? w.sun : pal.sun); sunLight.intensity = w.sunI !== undefined ? w.sunI : pal.sunI; }
-  if (hemiLight) hemiLight.intensity = w.hemiI !== undefined ? w.hemiI : pal.hemiI;
+  applySkyLighting();
+}
+function applySkyLighting(){
+  const def=getTrackDef(state.trackId)||TRACK_DEFS[0],pal=def.palette,w=WEATHERS[state.weather]||WEATHERS.clear;
+  if(!pal||!scene)return;
+  const loaded=skyEnvironment?.status==='hdri',preset=HDRI_PRESETS[skyEnvironment?.mood]||HDRI_PRESETS.day;
+  if(sunLight){sunLight.color.set(w.sun??pal.sun);sunLight.intensity=(w.sunI??pal.sunI)*(loaded?preset.sun:1);}
+  if(hemiLight)hemiLight.intensity=(w.hemiI??pal.hemiI)*(loaded?preset.hemi:1);
+  if(scene.fog){scene.fog.color.set(w.sky??pal.sky);if(loaded&&def.indoor!==true&&skyEnvironment.info?.fog)scene.fog.color.lerp(new THREE.Color().setRGB(...skyEnvironment.info.fog),.42);}
 }
 function buildTrack() {
   const def = getTrackDef(state.trackId) || TRACK_DEFS[0];
@@ -4452,7 +4457,9 @@ function animate() {
   if (player && sunLight) {
     const x=Math.round(player.mesh.position.x/2)*2,z=Math.round(player.mesh.position.z/2)*2;
     sunLight.target.position.set(x,0,z);
-    sunLight.position.set(x+55,110,z+105);
+    const direction=skyEnvironment?.status==='hdri'&&!['cloudy','studio'].includes(skyEnvironment.mood)?skyEnvironment.info?.direction:null;
+    if(direction)sunLight.position.set(x+direction[0]*150,Math.max(18,direction[1]*150),z+direction[2]*150);
+    else sunLight.position.set(x+55,110,z+105);
   }
   renderer.render(scene, camera);
 }
@@ -4511,6 +4518,7 @@ try {
       visuals: { models:modelCount(), carAsset:player.mesh.userData.assetName||'fallback', wheels:player.wheels.length, world:raceWorld?.theme||'custom', terrainTriangles:raceWorld?.terrain?.geometry.index.count/3||0, scenicInstances:raceWorld?.group.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0)||0, cinematic: true, carTriangles: player.mesh.userData.assetName?(()=>{let n=0;player.mesh.traverse(o=>{if(o.isMesh&&o.geometry.index)n+=o.geometry.index.count/3;});return n;})():GEO.body.index.count/3, reflective: !!scene.environment, wet: roadMat.roughness < .4, toneMapping: renderer.toneMapping, paintPhysical:player.mesh.userData.paintMaterial?.isMeshPhysicalMaterial===true, paintClearcoat:player.mesh.userData.paintMaterial?.clearcoat||0, paintRoughness:player.mesh.userData.paintMaterial?.roughness },
       motion: { reduced: motionReduced, level: motionLevel, particles: motionParticles ? motionParticles.active : 0, fov: camera.fov, brakeGlow: player.mesh.userData.brakeGlow, steer: player.visualSteer },
       street:street?.stats()||null,
+      hdri:skyEnvironment?.debug()||null,
       surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };

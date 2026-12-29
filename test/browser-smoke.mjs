@@ -130,6 +130,8 @@ try {
   if (visualStart.models!==9 || visualStart.carAsset==='fallback' || visualStart.wheels!==4) fail('Blender GLB integration: '+JSON.stringify(visualStart));
   if(!visualStart.paintPhysical||visualStart.paintClearcoat!==1||visualStart.paintRoughness>=.2) fail('PBR paint regression: '+JSON.stringify(visualStart));
   if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
+  const initialHDRI=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().hdri)"));
+  if(!initialHDRI||initialHDRI.exposure<.9||initialHDRI.exposure>1.2||!initialHDRI.background)fail('HDRI/ACES fallback: '+JSON.stringify(initialHDRI));
   const detail=JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().surfaceDetail)"));
   if(detail.road!==512||detail.anisotropy!==detail.maxAnisotropy||detail.maxAnisotropy<1||detail.wallBatches<1)fail('procedural surface setup: '+JSON.stringify(detail));
   const streetComparison=JSON.parse(await evalJs("window.__frfStreetBenchmark().then(r=>JSON.stringify(r))"));
@@ -138,6 +140,7 @@ try {
   if(process.env.FRF_SCREENSHOT_DIR){mkdirSync(process.env.FRF_SCREENSHOT_DIR,{recursive:true});writeFileSync(join(process.env.FRF_SCREENSHOT_DIR,'street-performance.json'),JSON.stringify(streetComparison,null,2));}
   const originalWeather = await evalJs("document.getElementById('weatherSelect').value");
   await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='rain'; s.dispatchEvent(new Event('change')); return 'rain'; })()");
+  if(await evalJs("window.__frfDebug().hdri.mood")!=='cloudy')fail('rain did not select cloudy HDR environment');
   if (!await evalJs("window.__frfDebug().visuals.wet")) fail('rain did not switch to wet road material');
   await sleep(350);
   await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='clear'; s.dispatchEvent(new Event('change')); return 'clear'; })()");
