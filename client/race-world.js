@@ -2,6 +2,7 @@
 // The collision track remains the original 2D spline. Terrain is strictly
 // outside a generously padded road corridor and never enters physics.
 import * as THREE from './vendor/three.module.min.js';
+import { staticModelInstances, modelTemplate } from './model-assets.js';
 import { seededRandom, roadTexture, facadeTexture } from './race-visuals.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -116,7 +117,7 @@ function add(group,mesh){if(mesh)group.add(mesh);}
 function standard(options={}){return new THREE.MeshStandardMaterial({roughness:.83,envMapIntensity:.18,...options});}
 function makePlants(group,samples,sampler,theme,rand){
   const cfg=sampler.cfg;if(!cfg.count)return;
-  const trunks=[],crowns=[],rocks=[];
+  const trunks=[],crowns=[],rocks=[],palms=[];
   for(let i=0,attempt=0;i<cfg.count&&attempt<cfg.count*14;attempt++){
     const x=(rand()-.5)*400,z=(rand()-.5)*400,d=corridorDistance(samples,x,z);
     if(d<27||d>160||theme==='coast'&&x>sampler.east-9)continue;
@@ -133,6 +134,7 @@ function makePlants(group,samples,sampler,theme,rand){
         crowns.push({x,y:y+s*(2.45+layer*1.55),z,sx:w,sy:s*(3.2-layer*.35),sz:w,rot:rot+layer*.31,color:[0x244d36,0x2c6040,0x40704b][(i+layer)%3]});
       }
     }else{
+      if(modelTemplate('palm')){palms.push({x,y,z,sx:s,sy:s,sz:s,rot});continue;}
       // Bent palm trunks and individual slender fronds in two instanced draw calls.
       trunks.push({x,y:y+2.5*s,z,sx:s*.17,sy:s*5.2,sz:s*.17,rot,rz:.08*Math.sin(rot),color:0x897457});
       for(let j=0;j<7;j++){
@@ -148,7 +150,7 @@ function makePlants(group,samples,sampler,theme,rand){
     instances(cfg.trees==='pine'?new THREE.ConeGeometry(1,1,9,2):new THREE.IcosahedronGeometry(1,0),standard({color:0xffffff,roughness:1}),crowns,true),
     instances(new THREE.DodecahedronGeometry(1,1),standard({color:0xffffff,roughness:1}),rocks,true),
   ];
-  for(const m of plantMeshes)if(m){m.userData.worldPopulation=m.count;add(group,m);}
+  for(const m of [...plantMeshes,...staticModelInstances('palm',palms,true)])if(m){m.userData.worldPopulation=m.count;add(group,m);}
 
 }
 function makeDistrict(group,samples,sampler,theme,rand){
@@ -172,10 +174,17 @@ function makeDistrict(group,samples,sampler,theme,rand){
       }
     }
   }
-  const facade=facadeTexture();
-  add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,map:facade,roughness:.42,metalness:.22,envMapIntensity:.6}),blocks,true));
-  if(!blocks.length)facade.dispose();
-  add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff}),roofs,true));
+  if(theme==='city'&&modelTemplate('hotel')&&modelTemplate('hotel-tower')){
+    for(const [i,name] of ['hotel','hotel-tower'].entries()){
+      const placements=blocks.filter((_,j)=>j%2===i).map(b=>({x:b.x,y:0,z:b.z,rot:0,sx:b.sx/(i?10.24:12.24),sy:b.sy/(i?22.20:17.76),sz:b.sz/(i?10.38:11.38)}));
+      group.add(...staticModelInstances(name,placements,true));
+    }
+  }else{
+    const facade=facadeTexture();
+    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,map:facade,roughness:.42,metalness:.22,envMapIntensity:.6}),blocks,true));
+    if(!blocks.length)facade.dispose();
+    add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff}),roofs,true));
+  }
   if(theme==='harbor'){
     const tex=roadTexture(879,128);tex.repeat.set(12,1);
     add(group,instances(new THREE.BoxGeometry(1,1,1),standard({color:0xffffff,map:tex,metalness:.22,roughness:.62}),containers,true));
@@ -201,6 +210,10 @@ export function buildWorld(samples,theme,wall=19){
     terrain=new THREE.Mesh(terrainGeometry(samples,theme,wall),standard({color:0xffffff,vertexColors:true,map:tex,bumpMap:tex,bumpScale:.16,roughness:1}));
     terrain.receiveShadow=true;group.add(terrain);
     makePlants(group,samples,sampler,theme,rand);
+    if(theme==='coast'&&modelTemplate('hotel')){
+      const places=[];for(let z=-150;z<=150;z+=30){const x=sampler.east-19,d=corridorDistance(samples,x,z);if(d>40)places.push({x,y:sampler.heightAt(x,z,d),z,rot:-Math.PI/2,sx:.9,sy:.85,sz:.9});}
+      group.add(...staticModelInstances('hotel',places,true));
+    }
   }else makeDistrict(group,samples,sampler,theme,rand);
   if(theme==='coast'||theme==='harbor'){
     const width=700-sampler.east;

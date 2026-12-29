@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } from './client/race-motion.js';
 import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, panoramaTexture, wheelFaceGeometry, refineSections, softLightTexture } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
+import { loadModels, modelCount, instantiateCarModel, staticModelInstances } from './client/model-assets.js';
 import { TRACK_DEFS, CAR_COLORS, BOT_NAMES, normalizePracticeDifficulty, practiceBotSkill } from './client/trackdefs.js';
 
 /* ============================== FRF Race — web client ==============================
@@ -738,11 +739,13 @@ function updateRain(dt) {
 function updateWeatherVisuals() {
   const night = state.weather === 'night';
   for (const r of racers) {
+    updatePoliceLights(r.mesh);
     const c = r.mesh.userData.headlightCone;
     if (c) c.visible = night;
     if (r.headlight) r.headlight.intensity = night ? 300 : 0;
   }
   for (const ent of remoteCars.values()) {
+    updatePoliceLights(ent.grp);
     const c = ent.grp.userData.headlightCone;
     if (c) c.visible = night;
   }
@@ -769,6 +772,17 @@ function buildScenery() {
   trackGroup.add(raceWorld.group);
   applyWorldQuality(raceWorld,quality.level);
   applyAtmosphere();
+  // Modelled lamps face inward toward the pavement, instanced by primitive
+  // and placed entirely outside the existing physics barrier.
+  const lampLocations=[];
+  for(let i=0;i<SAMPLES;i+=12)for(const side of [-1,1]){
+    const n=normalOf(tangents[i]);
+    lampLocations.push({x:samples[i].x+n.x*side*(RUNOFF_MAX+2.6),y:0,z:samples[i].z+n.z*side*(RUNOFF_MAX+2.6),
+      rot:Math.atan2(-n.x*side,-n.z*side),sx:.91,sy:.91,sz:.91});
+  }
+  const lamps=staticModelInstances('streetlight',lampLocations,false);
+  if(lamps.length)trackGroup.add(...lamps);
+  else {
   // Reflective roadside furniture, two draw calls for 100 markers. No
   // gameplay obstructions or dynamic point lights.
   const markerCount=Math.floor(SAMPLES/12)*2;
@@ -782,6 +796,7 @@ function buildScenery() {
     _v1.set(x,2.82,z);_m4.compose(_v1,_q,_one);caps.setMatrixAt(mi++,_m4);
   }
   trackGroup.add(posts,caps);
+  }
   // Grandstand near start
   const stand = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 8), new THREE.MeshLambertMaterial({ color: 0x8b95a8 }));
@@ -904,7 +919,38 @@ function makeNameSprite(name, colorHex) {
   return sp;
 }
 
+function makeBlenderCar(def){
+  const police=!!def.hunter||(!state.online&&state.mode==='pursuit'&&def.isPlayer);
+  const name=police?'police':['sport','muscle','sedan','hatch'].includes(def.car)?def.car:'sport';
+  const asset=instantiateCarModel(name,def.color,def.decal,def.accent);
+  if(!asset)return null;
+  const grp=new THREE.Group();grp.add(asset.root);
+  const data=grp.userData;data.assetName=name;data.tailLight=asset.tail;data.brakeGlow=0;
+  data.paintMaterial=asset.paint;data.ownedMaterials=asset.ownedMaterials;data.policeLamps=asset.policeLamps;
+  const cone=new THREE.Mesh(GEO.headCone,headConeMat);
+  cone.rotation.x=-Math.PI/2;cone.position.set(0,.55,7.4);cone.visible=false;
+  grp.add(cone);data.headlightCone=cone;
+  const sprite=makeNameSprite(def.name,def.color);sprite.visible=!def.isPlayer;grp.add(sprite);
+  return {grp,wheelPivots:asset.wheels,paintMat:asset.paint};
+}
+function updatePoliceLights(grp){
+  const lights=grp.userData.policeLamps;if(!lights||!lights.length)return;
+  const bright=Math.floor(state.raceTime*2)%2;
+  for(const lamp of lights)lamp.emissiveIntensity=motionReduced?1.2:((lamp.name==='PoliceBlue')===!!bright?2.8:.65);
+}
+function replaceLocalHunterModel(){
+  if(!player||player.mesh.userData.assetName==='police'||!modelCount())return;
+  const old=player.mesh,built=makeBlenderCar({...player.def,hunter:true});
+  if(!built)return;
+  const g=built.grp;g.position.copy(old.position);g.quaternion.copy(old.quaternion);g.visible=old.visible;
+  if(player.headlight){g.add(player.headlight.target);g.add(player.headlight);}
+  const i=carGroups.indexOf(old);if(i>=0)carGroups[i]=g;
+  scene.remove(old);disposeCar(old);scene.add(g);
+  player.mesh=g;player.wheels=built.wheelPivots;
+}
+
 function makeCarMesh(def) {
+  const imported=makeBlenderCar(def);if(imported)return imported;
   const grp = new THREE.Group();
   const muscle = def.car === 'muscle'; // second body: wider/taller, cab rearward, bigger wing (same physics)
   const paint = new THREE.MeshPhysicalMaterial({color:def.color,metalness:.48,roughness:.24,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.3});
@@ -984,6 +1030,7 @@ function animateBrakeLight(grp, brake, dt) {
   if (Math.abs(next - data.brakeGlow) < 0.001) return;
   data.brakeGlow = next;
   data.tailLight.color.setRGB(0.55 + 0.85 * next, 0.012 + 0.16 * next, 0.025 + 0.06 * next);
+  if(data.tailLight.isMeshStandardMaterial)data.tailLight.emissiveIntensity=.7+2.2*next;
   if(data.lampGlow)data.lampGlow.opacity=.24+.60*next;
 }
 
@@ -1029,7 +1076,7 @@ function defaultDefs(difficulty = 'standard') {
   BOT_NAMES.forEach((n, i) => defs.push({
     name: n, color: CAR_COLORS[(i + 1) % CAR_COLORS.length], isPlayer: false,
     skill: practiceBotSkill(i, difficulty), lane: [-3.4, 3.2, -1.2, 4.2, 0.4, -4.4, 1.8][i], phase: i * 1.7,
-    car: i % 2 ? 'muscle' : 'sport',
+    car: ['sedan','hatch','muscle','sport','sedan'][i%5],
   }));
   // Ensure distinct from player color
   defs.forEach((d, i) => { if (i > 0 && d.color === state.playerColor) d.color = CAR_COLORS[(CAR_COLORS.indexOf(d.color) + 3) % CAR_COLORS.length]; });
@@ -3711,6 +3758,7 @@ function applySnapshot(snap) {
   }
   if (player) {
     const me = snap.racers.find(r => r.id === serverId);
+    if(me?.hunter&&state.mode==='pursuit')replaceLocalHunterModel();
     if (me) {
       player.place = me.place || player.place;
       player.fx.boostEnd = state.raceTime + (me.fx.boost || 0);
@@ -3752,7 +3800,7 @@ function applySnapshot(snap) {
     seen.add(r.id);
     let ent = remoteCars.get(r.id);
     if (!ent) {
-      const { grp, wheelPivots } = makeCarMesh({ name: r.name, color: r.color, decal: r.decal, accent: r.accent, car: r.car });
+      const { grp, wheelPivots } = makeCarMesh({ name: r.name, color: r.color, decal: r.decal, accent: r.accent, car: r.car, hunter: r.hunter });
       scene.add(grp);
       grp.position.set(r.x, r.y || 0, r.z);
       grp.rotation.y = r.yaw;
@@ -4344,6 +4392,7 @@ try {
   cacheDom();
   loadSettings();
   initGeos();
+  try { await loadModels(); } catch(err) { console.warn('Local GLB assets failed; using procedural fallback.',err); }
   initThree();
   buildTrack();
   currentDefs = defaultDefs();
@@ -4388,14 +4437,15 @@ try {
       online: state.online, localPractice: !!state._localPractice, botCount: racers.filter(r => !r.isPlayer).length, botPaces: racers.filter(r => !r.isPlayer).map(r => r.def.skill), reconnecting, lag: LAG_MS, track: state.trackId, mode: state.mode, spectator: !!state._spectator, specTarget: state._specTargetId || null, elimCount: racers.filter(r => r.eliminated).length, raceId: state.session ? state.session.raceId : null, ghostActive: !!(ghost && ghost.grp.visible), ghostSamples: ghost ? ghost.samples.length : 0, remoteHist: [...remoteCars.values()].reduce((n, e) => n + (e.hist ? e.hist.length : 0), 0), ttBest: parseFloat(localStorage.getItem('frf_best_' + state.trackId + '_' + getLaps()) || '0') || null, ttBestLap: parseFloat(localStorage.getItem('frf_bestlap_' + state.trackId + '_' + getLaps()) || '0') || null, lastSplit, remotes: remoteCars.size, serverDelta: +lastServerDelta.toFixed(2),
       snapPlace: lastSnapshot ? (lastSnapshot.racers.find(r => r.id === serverId) || {}).place : undefined,
       idx: player.lastIdx,
-      visuals: { world:raceWorld?.theme||'custom', terrainTriangles:raceWorld?.terrain?.geometry.index.count/3||0, scenicInstances:raceWorld?.group.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0)||0, cinematic: true, carTriangles: GEO.body.index.count/3, reflective: !!scene.environment, wet: roadMat.roughness < .4, toneMapping: renderer.toneMapping },
+      visuals: { models:modelCount(), carAsset:player.mesh.userData.assetName||'fallback', wheels:player.wheels.length, world:raceWorld?.theme||'custom', terrainTriangles:raceWorld?.terrain?.geometry.index.count/3||0, scenicInstances:raceWorld?.group.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0)||0, cinematic: true, carTriangles: player.mesh.userData.assetName?(()=>{let n=0;player.mesh.traverse(o=>{if(o.isMesh&&o.geometry.index)n+=o.geometry.index.count/3;});return n;})():GEO.body.index.count/3, reflective: !!scene.environment, wet: roadMat.roughness < .4, toneMapping: renderer.toneMapping },
       motion: { reduced: motionReduced, level: motionLevel, particles: motionParticles ? motionParticles.active : 0, fov: camera.fov, brakeGlow: player.mesh.userData.brakeGlow, steer: player.visualSteer },
       perf: { qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };
   };
   // PWA: register the offline-capable service worker + install prompt.
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    const register=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});
+    if(document.readyState==='complete')register();else window.addEventListener('load',register);
   }
   addEventListener('beforeinstallprompt', ev => {
     ev.preventDefault();

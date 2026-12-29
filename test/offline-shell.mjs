@@ -24,7 +24,7 @@ function harness({ installFails = false, cached = null, networkFails = false } =
     },
     caches: {
       open: async () => cache,
-      keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8', 'unrelated-app'],
+      keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8', 'frf-shell-v9', 'unrelated-app'],
       delete: async key => deleted.push(key),
     },
     fetch: async () => { network++; if (networkFails) throw Error('offline'); return new Response('network'); },
@@ -46,6 +46,8 @@ test('all shell assets must install before activation', async () => {
   assert.ok(good.installed.includes('./client/race-motion.js'));
   assert.ok(good.installed.includes('./client/race-visuals.js'));
   assert.ok(good.installed.includes('./client/race-world.js'));
+  assert.ok(good.installed.includes('./client/model-assets.js'));
+  for(const name of ['sport', 'muscle', 'sedan', 'hatch', 'police', 'hotel', 'hotel-tower', 'palm', 'streetlight'])assert.ok(good.installed.includes('./client/models/'+name+'.glb'));
   assert.ok(good.installed.includes('./client/vendor/three.module.min.js'));
   assert.ok(good.installed.every(url => url.startsWith('./')));
   const bad = harness({ installFails: true });
@@ -56,7 +58,7 @@ test('all shell assets must install before activation', async () => {
 test('activation clears only outdated FRF shell caches', async () => {
   const h = harness();
   await h.fire('activate');
-  assert.deepEqual(h.deleted, ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8']);
+  assert.deepEqual(h.deleted, ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8', 'frf-shell-v9']);
   assert.equal(h.claimed, true);
 });
 

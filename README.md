@@ -291,3 +291,32 @@ measure mobile FPS before declaring commercial-game visual parity. These are
 gameplay frames, not concept images. The optional capture is limited to PR
 smokes on the existing GitHub runner, with one-day retention; no paid service
 or billing change is required. Original geometry/textures work offline.
+
+### Original Blender GLB models
+
+The game now ships nine original, beveled Blender models: sport and muscle
+cars, sedan and hatchback rivals, a fictional pursuit police car, two Art Deco
+hotel variants, a palm and a streetlight. They use metallic/roughness PBR
+materials, glass, rubber and emissive light slots. Each vehicle has four
+separate wheel pivots; local +X is the axle and +Z is forward, with Y up
+and the base sitting on the road at Y=0. Police lights animate in pursuit.
+Repeated buildings, palms and lamps are instanced. Existing car selection,
+custom paint, steering, race physics and road placement remain independent
+of the meshes. Models are served locally and cached for offline play.
+
+Regenerate the committed binary assets with free Blender 4.3.2:
+
+```sh
+blender --background --factory-startup --python tools/blender/build_models.py -- --out client/models
+node --test test/model-assets.mjs
+```
+
+No downloaded models, paid plugins, external services or new runtime
+dependencies are needed. The source is `tools/blender/build_models.py`.
+The GLB loader intentionally supports the generated untextured PBR subset;
+adding texture/normal-map support is a separate phase. Optional painted
+livery mesh nodes are selected by the game; a generic GLB viewer may show
+them together. The existing procedural geometry remains an emergency
+fallback if assets fail to load; the browser smoke requires all nine GLBs.
+Mobile FPS, actual gameplay frames and lighting quality must still be
+reviewed before claiming commercial-game visual parity.

@@ -1,8 +1,9 @@
 /* FRF Race: versioned offline game shell. Never cache API responses or
    unrelated same-origin files. Bump CACHE_VERSION whenever shell files change. */
 const CACHE_PREFIX = 'frf-shell-';
-const CACHE_VERSION = CACHE_PREFIX + 'v9';
-const SHELL = ['./', './index.html', './game.js', './client/trackdefs.js', './client/race-motion.js', './client/race-visuals.js', './client/race-world.js', './style.css',
+const CACHE_VERSION = CACHE_PREFIX + 'v10';
+const SHELL = ['./', './index.html', './game.js', './client/trackdefs.js', './client/race-motion.js', './client/race-visuals.js', './client/race-world.js', './client/model-assets.js',
+  './client/models/sport.glb', './client/models/muscle.glb', './client/models/sedan.glb', './client/models/hatch.glb', './client/models/police.glb', './client/models/hotel.glb', './client/models/hotel-tower.glb', './client/models/palm.glb', './client/models/streetlight.glb', './style.css',
   './manifest.webmanifest', './icon.svg', './privacy.html', './terms.html', './client/vendor/three.module.min.js', './client/vendor/THREE-LICENSE.txt'];
 const SHELL_URLS = new Set(SHELL.map(item => new URL(item, self.registration.scope).href));
 
