@@ -320,3 +320,22 @@ them together. The existing procedural geometry remains an emergency
 fallback if assets fail to load; the browser smoke requires all nine GLBs.
 Mobile FPS, actual gameplay frames and lighting quality must still be
 reviewed before claiming commercial-game visual parity.
+
+### Physically based material calibration
+
+Every solid racing surface uses a lit PBR material. Blender exports its paint
+with a clearcoat layer (base roughness 0.18, coat roughness 0.075), bare alloy
+and streetlight metal with metalness 1, dark smooth non-metallic glass,
+rough non-metallic tire rubber, and matte masonry. The renderer preserves
+the GLB values and uses calibrated `SURFACE_PROFILES` for track furniture,
+terrain, water and fallback vehicles. Each surface family has its own
+roughness; repeated objects of the same substance share their material.
+The painted portions of metal structures remain dielectric rather than
+pretending to be exposed metal. Rain changes asphalt roughness, not its
+metalness. Additive beams, particle effects, UI labels and ghost/feedback
+effects remain rendering effects rather than physical surfaces.
+
+Run `node --test test/model-assets.mjs test/race-visuals.mjs` to verify the
+exported PBR values, coat extension, distinct surface families, and material
+isolation after recoloring. Normal maps and more detailed environment lighting
+are separate upgrades.

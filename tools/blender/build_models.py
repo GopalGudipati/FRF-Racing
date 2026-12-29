@@ -28,6 +28,9 @@ def material(name, color, metallic=0, roughness=.5, emission=0):
     bs.inputs['Base Color'].default_value = (*color, 1)
     bs.inputs['Metallic'].default_value = metallic
     bs.inputs['Roughness'].default_value = roughness
+    if name == 'Paint':
+        bs.inputs['Coat Weight'].default_value = 1.0
+        bs.inputs['Coat Roughness'].default_value = .075
     if emission:
         bs.inputs['Emission Color'].default_value = (*color, 1)
         bs.inputs['Emission Strength'].default_value = emission
@@ -167,19 +170,19 @@ def car(kind):
     track=1.08 if style=='muscle' else .98
     sections={'sport':SPORT,'muscle':MUSCLE,'sedan':SEDAN,'hatch':HATCH}[style]
     rear=sections[0][0]; front=sections[-1][0]
-    paint=material('Paint',(.93,.22,.035) if style=='sport' else (.69,.75,.80),.58,.22)
-    glass=material('Glass',(.028,.052,.073),.42,.16)
-    dark=material('Trim',(.025,.03,.038),.36,.43)
-    alloy=material('Alloy',(.54,.60,.65),.86,.26)
-    tire=material('Rubber',(.027,.03,.033),.03,.92)
-    head=material('Headlight',(.85,.94,1),.06,.24,.7)
-    tail=material('TailLight',(.70,.018,.027),.05,.27,1.0)
+    paint=material('Paint',(.93,.22,.035) if style=='sport' else (.69,.75,.80),.55,.18)
+    glass=material('Glass',(.014,.023,.034),0,.095)
+    dark=material('Trim',(.025,.03,.038),0,.49)
+    alloy=material('Alloy',(.54,.60,.65),1,.23)
+    tire=material('Rubber',(.013,.015,.017),0,.94)
+    head=material('Headlight',(.85,.94,1),0,.13,.7)
+    tail=material('TailLight',(.70,.018,.027),0,.165,1.0)
     body=loft('Body',sections,paint,1)
     wheel_arch(body,track)
     cabin=loft('Cabin',CABINS[style],glass,1)
     roof_range={'sport':(-.78,.12),'muscle':(-1.27,-.32),'sedan':(-1.09,.16),'hatch':(-1.37,.12)}[style]
     panel('PaintedRoof',cabin,paint,-.44,.44,*roof_range,nx=6,nz=10)
-    accent=material('Livery',(.96,.74,.12),.3,.35)
+    accent=material('Livery',(.96,.74,.12),0,.32)
     panel('LiveryStripe',body,accent,-.23,.23,rear+.20,front-.20)
     for i,x in enumerate((-.30,.30)):
         panel('LiveryTwin'+str(i),body,accent,x-.09,x+.09,rear+.20,front-.20,nx=3)
@@ -207,8 +210,8 @@ def car(kind):
     if style in ('sport','muscle'):
         box('LiverySpoiler',(0,-(rear+.32),h+.065),(1.30,.24,.025),accent,.006)
     if police:
-        blue=material('PoliceBlue',(.015,.12,1),.12,.25,2)
-        red=material('PoliceRed',(1,.025,.015),.10,.25,2)
+        blue=material('PoliceBlue',(.015,.12,1),0,.145,2)
+        red=material('PoliceRed',(1,.025,.015),0,.155,2)
         trim.append(box('Lightbar frame',(0,.38,1.53),(1.14,.32,.095),dark,.035))
         box('PoliceBlue',(-.29,.38,1.61),(.53,.27,.12),blue,.035)
         box('PoliceRed',(.29,.38,1.61),(.53,.27,.12),red,.035)
@@ -223,10 +226,10 @@ def car(kind):
 
 def hotel(kind, wide=12, height=16, depth=10):
     reset()
-    ivory=material('Stone',(.79,.70,.55),.04,.78)
-    accent=material('DecoAccent',(.23,.50,.56) if kind=='hotel' else (.76,.35,.19),.32,.46)
-    glass=material('WindowGlass',(.055,.16,.21),.42,.24)
-    warm=material('Sconce',(.96,.55,.22),.06,.42,1.3)
+    ivory=material('Stone',(.79,.70,.55),0,.89)
+    accent=material('DecoAccent',(.23,.50,.56) if kind=='hotel' else (.76,.35,.19),0,.66)
+    glass=material('WindowGlass',(.025,.055,.075),0,.115)
+    warm=material('Sconce',(.96,.55,.22),0,.29,1.3)
     mass=[]; bands=[]; win=[]; lamps=[]
     mass.append(box('Main stepped facade',(0,0,height*.42),(wide,depth,height*.84),ivory,.20))
     mass.append(box('Upper setback',(0,.25,height*.89),(wide*.69,depth*.76,height*.18),ivory,.16))
@@ -256,9 +259,9 @@ def hotel(kind, wide=12, height=16, depth=10):
 
 def palm():
     reset()
-    bark=material('Bark',(.35,.22,.12),.0,.91)
-    leaf=material('Frond',(.08,.29,.09),.0,.83)
-    tip=material('NewGrowth',(.19,.43,.10),.0,.78)
+    bark=material('Bark',(.35,.22,.12),0,.96)
+    leaf=material('Frond',(.08,.29,.09),0,.73)
+    tip=material('NewGrowth',(.19,.43,.10),0,.58)
     trunk=[]
     for i in range(12):
         z=.24+i*.44;x=.12*math.sin(i*.19)
@@ -281,8 +284,8 @@ def palm():
 
 def streetlight():
     reset()
-    metal=material('Pole',(.14,.19,.23),.73,.40)
-    glass=material('Lamp',(.98,.76,.39),.03,.32,2.0)
+    metal=material('Pole',(.14,.19,.23),1,.37)
+    glass=material('Lamp',(.98,.76,.39),0,.205,2.0)
     parts=[cylinder('Pedestal',(0,0,.13),.29,.26,metal,12,bevel=.03),
            cylinder('Tapered pole',(0,0,2.27),.12,4.28,metal,12,bevel=.016,radius2=.075)]
     elbow=[(0,0,4.30),(0,-.26,4.63),(0,-.68,4.80),(0,-1.10,4.80)]

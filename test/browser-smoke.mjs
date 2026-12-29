@@ -128,6 +128,7 @@ try {
   // Exercise real renderer boot and material swaps before the driving checks.
   const visualStart = JSON.parse(await evalJs("JSON.stringify(window.__frfDebug().visuals)"));
   if (visualStart.models!==9 || visualStart.carAsset==='fallback' || visualStart.wheels!==4) fail('Blender GLB integration: '+JSON.stringify(visualStart));
+  if(!visualStart.paintPhysical||visualStart.paintClearcoat!==1||visualStart.paintRoughness>=.2) fail('PBR paint regression: '+JSON.stringify(visualStart));
   if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
   const originalWeather = await evalJs("document.getElementById('weatherSelect').value");
   await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='rain'; s.dispatchEvent(new Event('change')); return 'rain'; })()");

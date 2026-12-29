@@ -35,11 +35,11 @@ export function parseGLB(buffer){
       emissive:new THREE.Color().setRGB(...e),emissiveIntensity:m.extensions?.KHR_materials_emissive_strength?.emissiveStrength??1,
       side:m.doubleSided?THREE.DoubleSide:THREE.FrontSide,transparent:m.alphaMode==='BLEND',opacity:c[3]};
     if(m.alphaMode==='MASK')options.alphaTest=m.alphaCutoff??.5;
-    const mat=co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options);
-    if(mat.name==='Paint') { // preserve the existing clear-coated garage paint.
-      const paint=new THREE.MeshPhysicalMaterial({...options,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.3});mat.dispose();return paint;
-    }
-    return mat;
+    // Honor the exported clearcoat, preserving a coated finish for older cached cars.
+    if(m.name==='Paint')return new THREE.MeshPhysicalMaterial({...options,clearcoat:co?.clearcoatFactor??1,clearcoatRoughness:co?.clearcoatRoughnessFactor??.075,envMapIntensity:1.3});
+    if(m.name==='Glass'||m.name==='WindowGlass')options.envMapIntensity=1.25;
+    if(m.name==='Rubber')options.envMapIntensity=.16;
+    return co?new THREE.MeshPhysicalMaterial({...options,clearcoat:co.clearcoatFactor??0,clearcoatRoughness:co.clearcoatRoughnessFactor??0}):new THREE.MeshStandardMaterial(options);
   });
   const meshes=json.meshes.map(m=>m.primitives.map(p=>{
     if((p.mode??4)!==4||p.indices===undefined||p.attributes.POSITION===undefined||p.targets?.length)throw Error('Only indexed triangles are supported');

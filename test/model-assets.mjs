@@ -66,3 +66,31 @@ test('street furniture and hotels retain real metre scale, lamp faces +Z',()=>{
     else assert.ok(models.some(m=>m.userData.model==='hotel-tower'));
   }
 });
+
+test('exported PBR slots have distinct roughness, physical clearcoat and correct metal/dielectric response',async()=>{
+  const roughnessByName=new Map();
+  for(const name of MODEL_NAMES){
+    const b=await readFile(new URL('../client/models/'+name+'.glb',import.meta.url));
+    const data=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());
+    const materials=new Map();
+    modelTemplate(name).traverse(o=>{if(o.isMesh)materials.set(o.material.name,o.material);});
+    for(const [role,mat] of materials){
+      assert.ok(mat.isMeshStandardMaterial,role);
+      const r=data.materials.find(x=>x.name===role);
+      assert.ok(r,role);
+      assert.ok(Math.abs(mat.roughness-r.pbrMetallicRoughness.roughnessFactor)<1e-6,role);
+      if(roughnessByName.has(role))assert.equal(mat.roughness,roughnessByName.get(role));else roughnessByName.set(role,mat.roughness);
+      if(role==='Paint'){
+        assert.ok(mat.isMeshPhysicalMaterial&&mat.clearcoat===1&&mat.clearcoatRoughness<.1);
+        assert.equal(r.extensions.KHR_materials_clearcoat.clearcoatFactor,1);
+      }
+      if(['Alloy','Pole'].includes(role))assert.equal(mat.metalness,1);
+      if(['Glass','WindowGlass','Rubber','Stone','Trim'].includes(role))assert.equal(mat.metalness,0);
+      if(role==='Rubber')assert.ok(mat.roughness>.9&&Math.max(mat.color.r,mat.color.g,mat.color.b)<.025);
+      if(['Glass','WindowGlass'].includes(role))assert.ok(mat.roughness<.12&&Math.max(mat.color.r,mat.color.g,mat.color.b)<.09);
+      if(role==='Stone')assert.ok(mat.roughness>.85);
+    }
+  }
+  assert.equal(new Set(roughnessByName.values()).size,roughnessByName.size);
+  assert.ok(roughnessByName.size>=19);
+});
