@@ -43,6 +43,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frf-visual-review
-          path: visual-review/*.jpg
+          path: |
+            visual-review/*.jpg
+            visual-review/street-performance.json
           retention-days: 1
           if-no-files-found: ignore

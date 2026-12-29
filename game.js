@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } from './client/race-motion.js';
 import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, panoramaTexture, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
+import { createStreet } from './client/street-stream.js';
 import { loadModels, modelCount, instantiateCarModel, staticModelInstances } from './client/model-assets.js';
 import { TRACK_DEFS, CAR_COLORS, BOT_NAMES, normalizePracticeDifficulty, practiceBotSkill } from './client/trackdefs.js';
 
@@ -147,7 +148,8 @@ let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyText
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
 let carGroups = [], racers = [], player = null;
 let pickups = [], obstacles = [], rampS = [], checkpointGates = [];
-let trackGroup = null, groundBuilt = false, raceWorld = null;
+let trackGroup = null, groundBuilt = false, raceWorld = null, street = null, baselineStreet = null;
+let streetBenchmark = null, streetBenchmarkResult = null;
 let camMode = 0;
 const CAM_NAMES = ['CHASE CAM', 'FAR CAM', 'LOW CAM', 'HOOD CAM', 'TOP CAM', 'DRIVER CAM'];
 let camZoom = 1; // 0.55 (close) .. 1.9 (far), wheel / - / + keys / settings slider
@@ -245,7 +247,7 @@ function buildTrack() {
   const def = getTrackDef(state.trackId) || TRACK_DEFS[0];
   trackGripFactor = def.grip || 1;
   trackGroup = new THREE.Group();
-  raceWorld = null;
+  raceWorld = null; street = null; baselineStreet = null;
   pickups = []; obstacles = []; checkpointGates = []; rampS = [];
   const pts = def.points.map(p => V(p[0], 0, p[1]));
   curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
@@ -341,14 +343,18 @@ function buildTrack() {
 }
 
 function disposeGroup(grp) {
+  const geometries=new Set(),materials=new Set(),textures=new Set();
   grp.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.isInstancedMesh && o.dispose) o.dispose();
-    if (o.material) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) { if (m.map) m.map.dispose(); m.dispose(); }
+    if(o.geometry)geometries.add(o.geometry);
+    if(o.isInstancedMesh&&o.dispose)o.dispose();
+    if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){
+      materials.add(m);
+      for(const key of ['map','bumpMap','normalMap','roughnessMap','metalnessMap','emissiveMap','clearcoatMap','clearcoatRoughnessMap'])if(m[key])textures.add(m[key]);
     }
   });
+  for(const t of textures)t.dispose();
+  for(const m of materials)m.dispose();
+  for(const g of geometries)g.dispose();
 }
 
 function switchTrack(id) {
@@ -780,8 +786,9 @@ function buildScenery() {
     lampLocations.push({x:samples[i].x+n.x*side*(RUNOFF_MAX+2.6),y:0,z:samples[i].z+n.z*side*(RUNOFF_MAX+2.6),
       rot:Math.atan2(-n.x*side,-n.z*side),sx:.91,sy:.91,sz:.91});
   }
+  baselineStreet=new THREE.Group();baselineStreet.name='street-before';
   const lamps=staticModelInstances('streetlight',lampLocations,false);
-  if(lamps.length)trackGroup.add(...lamps);
+  if(lamps.length)baselineStreet.add(...lamps);
   else {
   // Reflective roadside furniture, two draw calls for 100 markers. No
   // gameplay obstructions or dynamic point lights.
@@ -795,8 +802,11 @@ function buildScenery() {
     _v1.set(x,1.4,z);_m4.compose(_v1,_q,_one);posts.setMatrixAt(mi,_m4);
     _v1.set(x,2.82,z);_m4.compose(_v1,_q,_one);caps.setMatrixAt(mi++,_m4);
   }
-  trackGroup.add(posts,caps);
+  baselineStreet.add(posts,caps);
   }
+  street=createStreet(samples,tangents,trackLen,RUNOFF_MAX,state.trackId,raceWorld);
+  baselineStreet.visible=!street.pools.streetlight;
+  trackGroup.add(baselineStreet,street.group);
   // Grandstand near start
   const stand = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(26, 3, 8), surfaceMaterial('concrete',{color:0x8b95a8}));
@@ -1520,7 +1530,7 @@ function syncSettingsUI() {
   if (el.motionSelect) el.motionSelect.value = settings.motion;
   if (el.camSelect) el.camSelect.value = String(settings.cam);
   if (el.muteToggle) el.muteToggle.textContent = state.muted ? '🔇 MUTED' : '🔊 SOUND ON';
-  if (el.fpsToggle) el.fpsToggle.textContent = settings.showFps ? 'FPS COUNTER: ON' : 'FPS COUNTER: OFF';
+  if (el.fpsToggle) el.fpsToggle.textContent = settings.showFps ? 'FPS / DRAW CALLS: ON' : 'FPS / DRAW CALLS: OFF';
   if (el.hudScaleSelect) el.hudScaleSelect.value = String(settings.hudScale);
   if (el.zoomRange) el.zoomRange.value = String(Math.round(camZoom * 100));
   if (el.zoomVal) el.zoomVal.textContent = Math.round(camZoom * 100) + '%';
@@ -2465,7 +2475,7 @@ function updateHUD() {
     const nowMs = performance.now();
     if (nowMs - fpsLastWrite >= 250) {
       fpsLastWrite = nowMs;
-      const fpsTxt = Math.round(quality.fpsEma) + ' FPS';
+      const fpsTxt = Math.round(quality.fpsEma) + ' FPS / ' + renderer.info.render.calls + ' draws';
       if (fpsTxt !== hudCache.fps) { hudCache.fps = fpsTxt; el.fpsTxt.textContent = fpsTxt; }
     }
   }
@@ -4223,6 +4233,14 @@ function wireMenu() {
       } catch (e) { showBanner('⚠ Could not delete account', 1800); }
     });
   }
+  const benchButton=$('streetBenchBtn'),benchOut=$('streetBenchOut');
+  if(benchButton)benchButton.addEventListener('click',async()=>{
+    benchButton.disabled=true;benchOut.textContent='Measuring the same camera view before and after…';
+    try{
+      const r=await runStreetBenchmark();
+      benchOut.textContent=r?'Before: '+r.before.fps+' FPS / '+r.before.drawCalls+' draws · After: '+r.after.fps+' FPS / '+r.after.drawCalls+' draws (same quality)':'Benchmark available in the offline main menu when models are loaded.';
+    }finally{benchButton.disabled=false;}
+  });
   if (el.fpsToggle) el.fpsToggle.addEventListener('click', () => {
     settings.showFps = !settings.showFps;
     saveSettings(); applyFpsVisibility(); syncSettingsUI();
@@ -4285,11 +4303,51 @@ function updateRaceMotion(dt) {
   setMotionLevel(camMode === 4 ? 'off' : motionTarget.level);
 }
 
+// Run an A/B measurement on this device, not an estimated FPS figure.
+function runStreetBenchmark(){
+  if(streetBenchmark||!street?.pools.streetlight||state.online||state.raceState!=='menu')return Promise.resolve(null);
+  const start=posFromS(0),ahead=posFromS(34);
+  const saved={position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov};
+  camera.position.set(start.pos.x-start.tan.x*10,4.5,start.pos.z-start.tan.z*10);
+  camera.lookAt(ahead.pos.x,2,ahead.pos.z);camera.updateMatrixWorld(true);
+  street.update(camera,scene.fog?.far||420,quality.level,true);
+  baselineStreet.visible=true;street.group.visible=false;
+  return new Promise(resolve=>{
+    streetBenchmark={resolve,saved,phase:0,started:performance.now(),measureStart:0,frames:0,calls:0,triangles:0,before:null,quality:quality.level,pixelRatio:renderer.getPixelRatio(),track:state.trackId};
+  });
+}
+function renderStreetBenchmark(){
+  const b=streetBenchmark;
+  if(state.raceState!=='menu'||state.online||state.trackId!==b.track||quality.level!==b.quality||renderer.getPixelRatio()!==b.pixelRatio){
+    if(baselineStreet)baselineStreet.visible=!street?.pools.streetlight;
+    if(street)street.group.visible=true;
+    if(state.trackId===b.track){camera.position.copy(b.saved.position);camera.quaternion.copy(b.saved.quaternion);camera.fov=b.saved.fov;camera.updateProjectionMatrix();}
+    streetBenchmark=null;b.resolve(null);return;
+  }
+  renderer.render(scene,camera);
+  const now=performance.now();
+  if(now-b.started<850)return; // shader warmup for each variant
+  if(!b.measureStart){b.measureStart=now;return;}
+  b.frames++;b.calls+=renderer.info.render.calls;b.triangles+=renderer.info.render.triangles;
+  const elapsed=now-b.measureStart;
+  if(elapsed<2200)return;
+  const result={fps:Math.round(b.frames*100000/elapsed)/100,drawCalls:Math.round(b.calls/b.frames*100)/100,triangles:Math.round(b.triangles/b.frames),frames:b.frames,seconds:elapsed/1000};
+  if(b.phase===0){
+    b.before=result;b.phase=1;b.started=now;b.measureStart=b.frames=b.calls=b.triangles=0;
+    baselineStreet.visible=false;street.group.visible=true;return;
+  }
+  streetBenchmarkResult={track:b.track,quality:b.quality,pixelRatio:b.pixelRatio,before:b.before,after:result,street:street.stats()};
+  camera.position.copy(b.saved.position);camera.quaternion.copy(b.saved.quaternion);camera.fov=b.saved.fov;camera.updateProjectionMatrix();
+  baselineStreet.visible=false;street.group.visible=true;street.update(camera,scene.fog?.far||420,quality.level,true);
+  streetBenchmark=null;b.resolve(streetBenchmarkResult);
+}
+
 /* ============================== Main loop ============================== */
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
+  if(streetBenchmark){renderStreetBenchmark();return;}
   // Adaptive quality: degrade pixel ratio if sustained FPS is low (one-way)
   if (rawDt > 0) quality.fpsEma = quality.fpsEma * 0.95 + (1 / rawDt) * 0.05;
   // HUD pause button: only during live racing (never over menu/results/photo).
@@ -4380,6 +4438,7 @@ function animate() {
     if (state.raceState !== 'menu') { updateHUD(); if (++hudFrame % 3 === 0) drawMinimap(); }
   }
   if (state._photo) updatePhotoCamera(dt); // paused world frozen, orbit cam still frames the shot
+  if(street?.group.visible)street.update(camera,scene.fog?.far||420,quality.level);
   if (player && sunLight) {
     const x=Math.round(player.mesh.position.x/2)*2,z=Math.round(player.mesh.position.z/2)*2;
     sunLight.target.position.set(x,0,z);
@@ -4422,6 +4481,7 @@ try {
     player._lapIdx = Math.floor(s / trackLen);
     player._lapTiming = true; player._lapStartTime = state.raceTime; player._lapStartPenalty = penaltySeconds;
   };
+  window.__frfStreetBenchmark=runStreetBenchmark;
   window.__frfDebug = () => {
     if (!player) return null;
     const idx = player.lastIdx, c = samples[idx], n = normalOf(tangents[idx]);
@@ -4440,7 +4500,8 @@ try {
       idx: player.lastIdx,
       visuals: { models:modelCount(), carAsset:player.mesh.userData.assetName||'fallback', wheels:player.wheels.length, world:raceWorld?.theme||'custom', terrainTriangles:raceWorld?.terrain?.geometry.index.count/3||0, scenicInstances:raceWorld?.group.children.reduce((n,m)=>n+(m.isInstancedMesh?m.count:0),0)||0, cinematic: true, carTriangles: player.mesh.userData.assetName?(()=>{let n=0;player.mesh.traverse(o=>{if(o.isMesh&&o.geometry.index)n+=o.geometry.index.count/3;});return n;})():GEO.body.index.count/3, reflective: !!scene.environment, wet: roadMat.roughness < .4, toneMapping: renderer.toneMapping, paintPhysical:player.mesh.userData.paintMaterial?.isMeshPhysicalMaterial===true, paintClearcoat:player.mesh.userData.paintMaterial?.clearcoat||0, paintRoughness:player.mesh.userData.paintMaterial?.roughness },
       motion: { reduced: motionReduced, level: motionLevel, particles: motionParticles ? motionParticles.active : 0, fov: camera.fov, brakeGlow: player.mesh.userData.brakeGlow, steer: player.visualSteer },
-      perf: { qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
+      street:street?.stats()||null,
+      perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };
   };
   // PWA: register the offline-capable service worker + install prompt.

@@ -130,6 +130,10 @@ try {
   if (visualStart.models!==9 || visualStart.carAsset==='fallback' || visualStart.wheels!==4) fail('Blender GLB integration: '+JSON.stringify(visualStart));
   if(!visualStart.paintPhysical||visualStart.paintClearcoat!==1||visualStart.paintRoughness>=.2) fail('PBR paint regression: '+JSON.stringify(visualStart));
   if (!visualStart.cinematic || !visualStart.reflective || visualStart.carTriangles < 200 || visualStart.toneMapping === 0) fail('cinematic render setup: ' + JSON.stringify(visualStart));
+  const streetComparison=JSON.parse(await evalJs("window.__frfStreetBenchmark().then(r=>JSON.stringify(r))"));
+  if(!streetComparison||streetComparison.before.frames<1||streetComparison.after.frames<1||streetComparison.before.drawCalls<=0||streetComparison.after.drawCalls<=0||streetComparison.after.fps<=0||streetComparison.street.batches<4)fail('street A/B benchmark: '+JSON.stringify(streetComparison));
+  console.log('STREET PERFORMANCE (actual same-camera before/after): '+JSON.stringify(streetComparison));
+  if(process.env.FRF_SCREENSHOT_DIR){mkdirSync(process.env.FRF_SCREENSHOT_DIR,{recursive:true});writeFileSync(join(process.env.FRF_SCREENSHOT_DIR,'street-performance.json'),JSON.stringify(streetComparison,null,2));}
   const originalWeather = await evalJs("document.getElementById('weatherSelect').value");
   await evalJs("(() => { const s=document.getElementById('weatherSelect'); s.value='rain'; s.dispatchEvent(new Event('change')); return 'rain'; })()");
   if (!await evalJs("window.__frfDebug().visuals.wet")) fail('rain did not switch to wet road material');
