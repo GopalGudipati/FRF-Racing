@@ -39,7 +39,7 @@ jobs:
       - name: Lint (no-undef gate)
         run: npm run lint
       - name: Offline shell, practice and motion regression tests
-        run: node --test test/offline-shell.mjs test/practice.mjs test/vendor-engine.mjs test/race-motion.mjs test/race-visuals.mjs test/race-world.mjs test/model-assets.mjs test/street-stream.mjs test/procedural-surfaces.mjs test/hdri-environment.mjs test/race-shadows.mjs test/race-bloom.mjs
+        run: node --test test/offline-shell.mjs test/practice.mjs test/vendor-engine.mjs test/race-motion.mjs test/race-visuals.mjs test/race-world.mjs test/model-assets.mjs test/street-stream.mjs test/procedural-surfaces.mjs test/hdri-environment.mjs test/race-shadows.mjs test/race-bloom.mjs test/race-reflections.mjs
       - name: Client/server track parity
         run: node server/test-parity.js
       - name: API + race-server suite
