@@ -1,5 +1,6 @@
 // FRF original procedural render assets. No downloads or licensed car designs.
 import * as THREE from './vendor/three.module.min.js';
+import {configureEmitter} from './race-bloom.js';
 
 // Calibrated material families: all physical meshes are lit PBR. Repeated
 // instances of the same substance intentionally share one material.
@@ -54,7 +55,7 @@ export function surfaceMaterial(role,options={}) {
   const Material=profile.clearcoat!==undefined?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial;
   const material=new Material({name:role,...profile,...options});
   material.userData.surface=role;
-  return material;
+  return configureEmitter(material);
 }
 
 export const SPORT_SECTIONS = [

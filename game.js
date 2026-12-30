@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } from './client/race-motion.js';
 import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial, proceduralSunDirection } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
+import { SelectiveBloom, LampSpill, darknessFor, policeLevel, smoothLight, setEmitterDarkness } from './client/race-bloom.js';
 import { ShadowRig, ContactShadows, installContactHardeningShadows } from './client/race-shadows.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
@@ -103,7 +104,7 @@ function applyQuality() {
     renderer.setPixelRatio(PIXEL_RATIOS[quality.level]);
     if (motionParticles) motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
     applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -149,7 +150,9 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
 let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
-let shadowRig=null,contactShadows=null;
+let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null;
+let lightDarkness=darknessFor(state.weather),sunTarget=0,hemiTarget=0,lightingReady=false;
+const sunColorTarget=new THREE.Color();
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
 let carGroups = [], racers = [], player = null;
 let pickups = [], obstacles = [], rampS = [], checkpointGates = [];
@@ -204,13 +207,15 @@ function initThree() {
   contactShadows=new ContactShadows(scene);
   hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x4a7a3a, 0.95);
   scene.add(hemiLight);
+  bloom=new SelectiveBloom(renderer);bloom.setQuality(quality.level);
+  lampSpill=new LampSpill(scene);
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 74 : 62; // widen portrait phones so grid neighbours don't fill the frame
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
+    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();
   });
 }
 
@@ -247,8 +252,9 @@ function applySkyLighting(){
   const def=getTrackDef(state.trackId)||TRACK_DEFS[0],pal=def.palette,w=WEATHERS[state.weather]||WEATHERS.clear;
   if(!pal||!scene)return;
   const loaded=skyEnvironment?.status==='hdri',preset=HDRI_PRESETS[skyEnvironment?.mood]||HDRI_PRESETS.day;
-  if(sunLight){sunLight.color.set(w.sun??pal.sun);sunLight.intensity=def.indoor===true?0:(w.sunI??pal.sunI)*(loaded?preset.sun:1);}
-  if(hemiLight)hemiLight.intensity=(w.hemiI??pal.hemiI)*(loaded?preset.hemi:1);
+  sunColorTarget.set(w.sun??pal.sun);sunTarget=def.indoor===true?0:(w.sunI??pal.sunI)*(loaded?preset.sun:1);
+  hemiTarget=(w.hemiI??pal.hemiI)*(loaded?preset.hemi:1);
+  if(!lightingReady&&sunLight&&hemiLight){sunLight.color.copy(sunColorTarget);sunLight.intensity=sunTarget;hemiLight.intensity=hemiTarget;lightingReady=true;}
   if(scene.fog){scene.fog.color.set(w.sky??pal.sky);if(loaded&&def.indoor!==true&&skyEnvironment.info?.fog)scene.fog.color.lerp(new THREE.Color().setRGB(...skyEnvironment.info.fog),.42);}
 }
 function buildTrack() {
@@ -583,10 +589,10 @@ function buildPickups() {
     const { pos } = posFromS(trackLen * def.frac, lane);
     const grp = new THREE.Group();
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.14, 24),
-      surfaceMaterial('pickupPad',{color:def.color,emissive:def.color,emissiveIntensity:.5,transparent:true,opacity:.75}));
+      surfaceMaterial('pickupPad',{color:def.color,emissive:def.color,emissiveIntensity:1.8,transparent:true,opacity:.75}));
     pad.position.y = 0.09; grp.add(pad);
     const icon = new THREE.Mesh(new THREE.OctahedronGeometry(0.85),
-      surfaceMaterial('pickupGem',{color:def.color,emissive:def.color,emissiveIntensity:.8}));
+      surfaceMaterial('pickupGem',{color:def.color,emissive:def.color,emissiveIntensity:2.8}));
     icon.position.y = 1.7; grp.add(icon);
     grp.position.set(pos.x, 0, pos.z);
     trackGroup.add(grp);
@@ -757,20 +763,26 @@ function updateRain(dt) {
   }
   rp.geometry.attributes.position.needsUpdate = true;
 }
-/** Night visuals: headlight cones on every car + the player's spotlight. */
-function updateWeatherVisuals() {
-  const night = state.weather === 'night';
+/** Smooth time-of-day emissions and a limited pool of nearby real lights. */
+function updateWeatherVisuals(dt) {
+  lightDarkness=smoothLight(lightDarkness,darknessFor(state.weather),dt,2.4);
+  sunLight.intensity=smoothLight(sunLight.intensity,sunTarget,dt,2.4);
+  sunLight.color.lerp(sunColorTarget,1-Math.exp(-dt*2.4));
+  hemiLight.intensity=smoothLight(hemiLight.intensity,hemiTarget,dt,2.4);
+  scene.traverseVisible(o=>{if(o.isMesh&&o.material?.userData.frfEmitter)setEmitterDarkness(o.material,lightDarkness);});
   for (const r of racers) {
     updatePoliceLights(r.mesh);
     const c = r.mesh.userData.headlightCone;
-    if (c) c.visible = night;
-    if (r.headlight) r.headlight.intensity = night ? 300 : 0;
+    if(c)c.visible=lightDarkness>.03;
+    if(r.headlight)r.headlight.intensity=smoothLight(r.headlight.intensity,300*lightDarkness,dt,4);
   }
   for (const ent of remoteCars.values()) {
     updatePoliceLights(ent.grp);
     const c = ent.grp.userData.headlightCone;
-    if (c) c.visible = night;
+    if(c)c.visible=lightDarkness>.03;
   }
+  headConeMat.opacity=.14*lightDarkness;
+  if(player)lampSpill.update(street?.pools.streetlight?.items,player.mesh.position,lightDarkness,dt,3-quality.level);
 }
 
 function buildObstacles() {
@@ -793,7 +805,7 @@ function buildScenery() {
   raceWorld = buildWorld(samples,state.trackId,RUNOFF_MAX);
   trackGroup.add(raceWorld.group);
   applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);
   applyAtmosphere();
   // Modelled lamps face inward toward the pavement, instanced by primitive
   // and placed entirely outside the existing physics barrier.
@@ -964,8 +976,7 @@ function makeBlenderCar(def){
 }
 function updatePoliceLights(grp){
   const lights=grp.userData.policeLamps;if(!lights||!lights.length)return;
-  const bright=Math.floor(state.raceTime*2)%2;
-  for(const lamp of lights)lamp.emissiveIntensity=motionReduced?1.2:((lamp.name==='PoliceBlue')===!!bright?2.8:.65);
+  for(const lamp of lights)lamp.emissiveIntensity=policeLevel(state.raceTime,lamp.name==='PoliceBlue',motionReduced);
 }
 function replaceLocalHunterModel(){
   if(!player||player.mesh.userData.assetName==='police'||!modelCount())return;
@@ -1059,7 +1070,7 @@ function animateBrakeLight(grp, brake, dt) {
   if (Math.abs(next - data.brakeGlow) < 0.001) return;
   data.brakeGlow = next;
   data.tailLight.color.setRGB(0.55 + 0.85 * next, 0.012 + 0.16 * next, 0.025 + 0.06 * next);
-  if(data.tailLight.isMeshStandardMaterial)data.tailLight.emissiveIntensity=.7+2.2*next;
+  if(data.tailLight.isMeshStandardMaterial)data.tailLight.emissiveIntensity=1.65+2.6*next;
   if(data.lampGlow)data.lampGlow.opacity=.24+.60*next;
 }
 
@@ -2310,7 +2321,7 @@ function updatePhotoCamera(dt) {
   camera.lookAt(_v2);
 }
 function savePhotoPng() {
-  renderer.render(scene, camera);
+  bloom.render(scene,camera,lightDarkness);
   renderer.domElement.toBlob(blob => {
     if (!blob) return;
     const a = document.createElement('a');
@@ -4379,7 +4390,7 @@ function renderStreetBenchmark(){
     streetBenchmark=null;b.resolve(null);return;
   }
   updateShadowFrame();
-  renderer.render(scene,camera);
+  bloom.render(scene,camera,lightDarkness);
   const now=performance.now();
   if(now-b.started<850)return; // shader warmup for each variant
   if(!b.measureStart){b.measureStart=now;return;}
@@ -4489,13 +4500,13 @@ function animate() {
     if(raceWorld?.water&&!motionReduced){const uv=raceWorld.water.material.map.offset;uv.x=(uv.x+dt*.007)%1;uv.y=(uv.y+dt*.004)%1;}
     updateRaceMotion(dt);
     updateOpponentArrows();
-    updateWeatherVisuals();
+    updateWeatherVisuals(dt);
     if (state.raceState !== 'menu') { updateHUD(); if (++hudFrame % 3 === 0) drawMinimap(); }
   }
   if (state._photo) updatePhotoCamera(dt); // paused world frozen, orbit cam still frames the shot
   if(street?.group.visible)street.update(camera,scene.fog?.far||420,quality.level);
   updateShadowFrame();
-  renderer.render(scene, camera);
+  bloom.render(scene,camera,lightDarkness);
 }
 
 /* ============================== Boot ============================== */
@@ -4554,6 +4565,7 @@ try {
       street:street?.stats()||null,
       hdri:skyEnvironment?.debug()||null,
       shadows:{...shadowRig.debug(),contactCount:contactShadows.mesh.count},
+      bloom:{...bloom.debug(),spillLights:lampSpill.slots.filter(s=>s.light.intensity>1).length},
       surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };
