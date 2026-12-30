@@ -493,3 +493,16 @@ between nearby streetlamp fixtures; the player headlight also illuminates the
 road. Weather selection changes the environment image immediately, while
 emissive and direct-light brightness ease toward their targets. No new assets,
 dependencies, advertising or purchases.
+
+
+### Screen space reflections and rain puddles
+
+The quality settings can enable screen space reflections. A linear half-float
+color/depth frame is ray marched for hits that exist in the current image,
+then composited using viewing angle and surface roughness. Increasing roughness
+widens a small cross blur and lowers Fresnel weight. The frame contains rain
+wetness on the road (procedural puddle patches are shaded with a puddle mask)
+and sea water on coast and harbor routes. Low, balanced and high quality use
+14, 20 and 28 depth steps at 32%, 48% and 65% render scale. The game uses
+screen space reflection only: objects outside the view and off-screen geometry
+cannot appear in the reflection. WebGL1 uses the ordinary PBR fallback.

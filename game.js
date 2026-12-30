@@ -3,6 +3,7 @@ import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } 
 import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial, proceduralSunDirection } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
 import { SelectiveBloom, LampSpill, darknessFor, policeLevel, smoothLight, setEmitterDarkness } from './client/race-bloom.js';
+import { ScreenSpaceReflections } from './client/race-reflections.js';
 import { ShadowRig, ContactShadows, installContactHardeningShadows } from './client/race-shadows.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
@@ -34,7 +35,7 @@ const DOM_IDS = ['game-container', 'loadError', 'hud', 'menu', 'results', 'pause
   'wrongWay', 'minimap', 'modeTxt', 'boostFx', 'motionFx', 'motionSelect', 'resultsTitle', 'resultsSummary', 'resultSaved', 'onlineStatus',
   'findRaceBtn', 'practiceBtn', 'practiceDifficulty', 'trackSelect', 'weatherSelect', 'lapsSelect', 'regionSelect', 'nameInput', 'swatches', 'lobbyList',
   'helpBtn', 'helpPanel', 'historyBtn', 'historyBox', 'resumeBtn', 'restartBtn', 'quitBtn', 'againBtn', 'rematchBtn', 'rematchStatus',
-  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
+  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'reflectionsToggle', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
 function cacheDom() {
   for (const id of DOM_IDS) el[id] = $(id);
   el.resultsBody = document.querySelector('#resultsTable tbody');
@@ -104,7 +105,7 @@ function applyQuality() {
     renderer.setPixelRatio(PIXEL_RATIOS[quality.level]);
     if (motionParticles) motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
     applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -150,7 +151,7 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
 let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
-let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null;
+let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null,reflections=null;
 let lightDarkness=darknessFor(state.weather),sunTarget=0,hemiTarget=0,lightingReady=false;
 const sunColorTarget=new THREE.Color();
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
@@ -208,6 +209,7 @@ function initThree() {
   hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x4a7a3a, 0.95);
   scene.add(hemiLight);
   bloom=new SelectiveBloom(renderer);bloom.setQuality(quality.level);
+  reflections=new ScreenSpaceReflections(renderer);reflections.setQuality(quality.level);
   lampSpill=new LampSpill(scene);
 
   addEventListener('resize', () => {
@@ -215,7 +217,7 @@ function initThree() {
     camera.fov = camera.aspect < 1 ? 74 : 62; // widen portrait phones so grid neighbours don't fill the frame
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();
+    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();reflections?.resize();
   });
 }
 
@@ -805,7 +807,7 @@ function buildScenery() {
   raceWorld = buildWorld(samples,state.trackId,RUNOFF_MAX);
   trackGroup.add(raceWorld.group);
   applyWorldQuality(raceWorld,quality.level);
-    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);bloom?.setQuality(quality.level);reflections?.setQuality(quality.level);
   applyAtmosphere();
   // Modelled lamps face inward toward the pavement, instanced by primitive
   // and placed entirely outside the existing physics barrier.
@@ -1446,7 +1448,7 @@ function beep(freq = 440, dur = 0.12, vol = 0.16, type = 'square') {
   } catch (e) {}
 }
 /* Persisted settings (localStorage): quality cap, default camera, mute. */
-const settings = { motion: 'auto', practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1 };
+const settings = { motion: 'auto', practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1, ssr: true };
 function loadSettings() {
   try { Object.assign(settings, JSON.parse(localStorage.getItem('frf_settings') || '{}')); } catch (e) {}
   settings.practiceDifficulty = normalizePracticeDifficulty(settings.practiceDifficulty);
@@ -1462,6 +1464,7 @@ function loadSettings() {
     settings[k] = clamp(settings[k], 0, 1.5);
   }
   settings.showFps = !!settings.showFps;
+  settings.ssr = settings.ssr !== false;
   applyFpsVisibility();
   if (![0.85, 1, 1.2].includes(settings.hudScale)) settings.hudScale = 1;
   applyHudScale();
@@ -1557,6 +1560,7 @@ function renderKeyBinds() {
 }
 function syncSettingsUI() {
   if (el.qualitySelect) el.qualitySelect.value = settings.quality;
+  if (el.reflectionsToggle) el.reflectionsToggle.checked = settings.ssr;
   if (el.motionSelect) el.motionSelect.value = settings.motion;
   if (el.camSelect) el.camSelect.value = String(settings.cam);
   if (el.muteToggle) el.muteToggle.textContent = state.muted ? '🔇 MUTED' : '🔊 SOUND ON';
@@ -2321,7 +2325,7 @@ function updatePhotoCamera(dt) {
   camera.lookAt(_v2);
 }
 function savePhotoPng() {
-  bloom.render(scene,camera,lightDarkness);
+  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
   renderer.domElement.toBlob(blob => {
     if (!blob) return;
     const a = document.createElement('a');
@@ -4223,6 +4227,7 @@ function wireMenu() {
     renderKeyBinds();
   });
   $('qualitySelect').addEventListener('change', ev => { settings.quality = ev.target.value; applyQualitySetting(); saveSettings(); });
+  el.reflectionsToggle?.addEventListener('change',ev=>{settings.ssr=!!ev.target.checked;saveSettings();});
   el.motionSelect.addEventListener('change', ev => {
     settings.motion = ev.target.value === 'reduced' ? 'reduced' : 'auto';
     syncMotionPreference(); saveSettings();
@@ -4390,7 +4395,7 @@ function renderStreetBenchmark(){
     streetBenchmark=null;b.resolve(null);return;
   }
   updateShadowFrame();
-  bloom.render(scene,camera,lightDarkness);
+  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
   const now=performance.now();
   if(now-b.started<850)return; // shader warmup for each variant
   if(!b.measureStart){b.measureStart=now;return;}
@@ -4506,7 +4511,7 @@ function animate() {
   if (state._photo) updatePhotoCamera(dt); // paused world frozen, orbit cam still frames the shot
   if(street?.group.visible)street.update(camera,scene.fog?.far||420,quality.level);
   updateShadowFrame();
-  bloom.render(scene,camera,lightDarkness);
+  reflections.render(scene,camera,state.weather,raceWorld?.water,!!settings.ssr);
 }
 
 /* ============================== Boot ============================== */
@@ -4565,6 +4570,7 @@ try {
       street:street?.stats()||null,
       hdri:skyEnvironment?.debug()||null,
       shadows:{...shadowRig.debug(),contactCount:contactShadows.mesh.count},
+      reflections:reflections.debug(),
       bloom:{...bloom.debug(),spillLights:lampSpill.slots.filter(s=>s.light.intensity>1).length},
       surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
