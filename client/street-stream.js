@@ -169,7 +169,11 @@ export function createStreet(samples,tangents,length,wall,theme,world=null){
   }
   const previous=new THREE.Vector3(Infinity,Infinity,Infinity),lastDirection=new THREE.Vector3(),dir=new THREE.Vector3();
   let lastFar=-1,lastQuality=-1;
-  return {group,pools,update(camera,far,level=0,force=false){
+  return {group,pools,setShadowQuality(level){
+    for(const [name,p] of Object.entries(pools))for(let i=0;i<p.meshes.length;i++){
+      p.meshes[i].castShadow=(name!=='hotel'||i===0)&&(level===0||level===1&&(name==='palm'||name==='streetlight'||name==='hotel'));
+    }
+  },update(camera,far,level=0,force=false){
     camera.getWorldDirection(dir);
     if(!force&&far===lastFar&&level===lastQuality&&previous.distanceToSquared(camera.position)<9&&lastDirection.dot(dir)>.997)return;
     previous.copy(camera.position);lastDirection.copy(dir);lastFar=far;lastQuality=level;

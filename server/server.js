@@ -51,7 +51,7 @@ const ROOT = path.join(__dirname, '..');
 // New browser assets must be deliberately added here (and to the offline shell).
 const PUBLIC_GAME_FILES = new Set([
   'index.html', 'game.js', 'style.css', 'sw.js', 'manifest.webmanifest',
-  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js', 'client/street-stream.js', 'client/procedural-surfaces.js', 'client/hdri-environment.js',
+  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js', 'client/street-stream.js', 'client/procedural-surfaces.js', 'client/hdri-environment.js', 'client/race-shadows.js',
   'client/hdri/kloppenheim_05_puresky_2k.hdr', 'client/hdri/overcast_soil_puresky_2k.hdr', 'client/hdri/kloppenheim_06_puresky_2k.hdr', 'client/hdri/kloppenheim_02_puresky_2k.hdr', 'client/hdri/studio_small_03_2k.hdr',
   'client/models/sport.glb', 'client/models/muscle.glb', 'client/models/sedan.glb', 'client/models/hatch.glb', 'client/models/police.glb', 'client/models/hotel.glb', 'client/models/hotel-tower.glb', 'client/models/palm.glb', 'client/models/streetlight.glb',
   'assets/icon.png', 'assets/splash.png',

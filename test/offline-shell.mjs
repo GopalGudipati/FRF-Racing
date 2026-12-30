@@ -49,6 +49,7 @@ test('all shell assets must install before activation', async () => {
   assert.ok(good.installed.includes('./client/street-stream.js'));
   assert.ok(good.installed.includes('./client/procedural-surfaces.js'));
   assert.ok(good.installed.includes('./client/hdri-environment.js'));
+  assert.ok(good.installed.includes('./client/race-shadows.js'));
   assert.ok(good.installed.every(url=>!url.endsWith('.hdr')));
   assert.ok(good.installed.includes('./client/model-assets.js'));
   for(const name of ['sport', 'muscle', 'sedan', 'hatch', 'police', 'hotel', 'hotel-tower', 'palm', 'streetlight'])assert.ok(good.installed.includes('./client/models/'+name+'.glb'));

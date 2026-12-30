@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RaceMotionParticles, dampMotion, motionTargets, reducedMotionEnabled } from './client/race-motion.js';
-import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial } from './client/race-visuals.js';
+import { SPORT_SECTIONS, MUSCLE_SECTIONS, SPORT_CABIN, MUSCLE_CABIN, loftGeometry, roofStripeGeometry, roadTexture, weatherSurface, wheelFaceGeometry, refineSections, softLightTexture, surfaceMaterial, proceduralSunDirection } from './client/race-visuals.js';
 import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/race-world.js';
+import { ShadowRig, ContactShadows, installContactHardeningShadows } from './client/race-shadows.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
 import { LocalHDRIEnvironment, HDRI_PRESETS, selectHDRIPreset } from './client/hdri-environment.js';
@@ -102,6 +103,7 @@ function applyQuality() {
     renderer.setPixelRatio(PIXEL_RATIOS[quality.level]);
     if (motionParticles) motionParticles.setViewport(innerHeight, renderer.getPixelRatio());
     applyWorldQuality(raceWorld,quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -147,6 +149,7 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
 let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
+let shadowRig=null,contactShadows=null;
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
 let carGroups = [], racers = [], player = null;
 let pickups = [], obstacles = [], rampS = [], checkpointGates = [];
@@ -171,6 +174,7 @@ const clock = new THREE.Clock();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 function initThree() {
+  const patched=installContactHardeningShadows();
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }); // photo-mode PNG export
   renderer.setSize(innerWidth, innerHeight);
   setSurfaceAnisotropy(renderer.capabilities.getMaxAnisotropy());
@@ -178,7 +182,7 @@ function initThree() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   el['game-container'].appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
@@ -194,13 +198,10 @@ function initThree() {
   const sun = new THREE.DirectionalLight(0xfff2d9, 2.4);
   sun.position.set(120, 180, 60);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); // perf: half the shadow cost, negligible visual difference at chase-cam distance
-  sun.shadow.camera.left = -62; sun.shadow.camera.right = 62;
-  sun.shadow.camera.top = 62; sun.shadow.camera.bottom = -62;
-  sun.shadow.camera.far = 270;
-  sun.shadow.bias = -0.00022; sun.shadow.normalBias = 0.045;
   scene.add(sun, sun.target);
   sunLight = sun;
+  shadowRig=new ShadowRig(sun,renderer,patched);shadowRig.setQuality(quality.level);
+  contactShadows=new ContactShadows(scene);
   hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x4a7a3a, 0.95);
   scene.add(hemiLight);
 
@@ -246,7 +247,7 @@ function applySkyLighting(){
   const def=getTrackDef(state.trackId)||TRACK_DEFS[0],pal=def.palette,w=WEATHERS[state.weather]||WEATHERS.clear;
   if(!pal||!scene)return;
   const loaded=skyEnvironment?.status==='hdri',preset=HDRI_PRESETS[skyEnvironment?.mood]||HDRI_PRESETS.day;
-  if(sunLight){sunLight.color.set(w.sun??pal.sun);sunLight.intensity=(w.sunI??pal.sunI)*(loaded?preset.sun:1);}
+  if(sunLight){sunLight.color.set(w.sun??pal.sun);sunLight.intensity=def.indoor===true?0:(w.sunI??pal.sunI)*(loaded?preset.sun:1);}
   if(hemiLight)hemiLight.intensity=(w.hemiI??pal.hemiI)*(loaded?preset.hemi:1);
   if(scene.fog){scene.fog.color.set(w.sky??pal.sky);if(loaded&&def.indoor!==true&&skyEnvironment.info?.fog)scene.fog.color.lerp(new THREE.Color().setRGB(...skyEnvironment.info.fog),.42);}
 }
@@ -792,6 +793,7 @@ function buildScenery() {
   raceWorld = buildWorld(samples,state.trackId,RUNOFF_MAX);
   trackGroup.add(raceWorld.group);
   applyWorldQuality(raceWorld,quality.level);
+    shadowRig?.setQuality(quality.level);street?.setShadowQuality(quality.level);
   applyAtmosphere();
   // Modelled lamps face inward toward the pavement, instanced by primitive
   // and placed entirely outside the existing physics barrier.
@@ -820,6 +822,7 @@ function buildScenery() {
   baselineStreet.add(posts,caps);
   }
   street=createStreet(samples,tangents,trackLen,RUNOFF_MAX,state.trackId,raceWorld);
+  street.setShadowQuality(quality.level);
   baselineStreet.visible=!street.pools.streetlight;
   trackGroup.add(baselineStreet,street.group);
   // Grandstand near start
@@ -1141,6 +1144,7 @@ function buildRacers(defs) {
     };
     if (r.isPlayer) {
       const sp = new THREE.SpotLight(0xfff3c4, 0, 70, 0.46, 0.5);
+      sp.userData.vehicleLight=true;
       sp.position.set(0, 1.3, 2.6);
       const tgt = new THREE.Object3D(); tgt.position.set(0, 0, 20);
       grp.add(tgt); sp.target = tgt; grp.add(sp);
@@ -4331,6 +4335,41 @@ function runStreetBenchmark(){
     streetBenchmark={resolve,saved,phase:0,started:performance.now(),measureStart:0,frames:0,calls:0,triangles:0,before:null,quality:quality.level,pixelRatio:renderer.getPixelRatio(),track:state.trackId};
   });
 }
+// Camera/player focused shadow atlas + one reusable ground-contact batch.
+const shadowFocus=V(0,0,0),shadowDirection=V(0,0,0),shadowLook=V(0,0,0);
+const STREET_CONTACTS={palm:[1.6,1.6,.5],streetlight:[1,1,.5],sedan:[3.1,5.6,.65],hatch:[3,5.2,.65],hotel:[14,13,.45]};
+const FALLBACK_SUN={day:proceduralSunDirection('day'),sunset:proceduralSunDirection('sunset'),night:proceduralSunDirection('night'),cloudy:proceduralSunDirection('cloudy'),studio:proceduralSunDirection('day')};
+function nearShadow(x,z,maxSq){const dx=x-shadowFocus.x,dz=z-shadowFocus.z;return dx*dx+dz*dz<maxSq;}
+function stampCarContact(grp,maxSq){
+  if(!grp.visible||!nearShadow(grp.position.x,grp.position.z,maxSq))return;
+  const fade=Math.max(0,1-Math.max(0,grp.position.y)/2.5);
+  contactShadows.stamp(grp.position.x,.055,grp.position.z,grp.rotation.y,3.1,5.7,.66*fade);
+}
+function updateShadowFrame(){
+  if(!player||!shadowRig||!contactShadows)return;
+  const tracked=state._spectator&&remoteCars.get(state._specTargetId);
+  shadowFocus.copy(tracked?.grp.position||player.mesh.position);shadowFocus.y=0;
+  camera.getWorldDirection(shadowLook);shadowFocus.x+=shadowLook.x*8;shadowFocus.z+=shadowLook.z*8;
+  const mood=skyEnvironment?.mood||'day';
+  const actual=skyEnvironment?.status==='hdri'&&mood!=='cloudy'&&mood!=='studio'?skyEnvironment.info?.direction:null;
+  shadowDirection.fromArray(actual||FALLBACK_SUN[mood]||FALLBACK_SUN.day);
+  if(getTrackDef(state.trackId)?.indoor===true)shadowRig.updateIndoor(scene,shadowFocus,performance.now());
+  else shadowRig.updateOutdoor(shadowFocus,shadowDirection,mood);
+  const maxSq=shadowRig.cfg.contacts**2;
+  contactShadows.begin();
+  for(const r of racers)stampCarContact(r.mesh,maxSq);
+  for(const ent of remoteCars.values())stampCarContact(ent.grp,maxSq);
+  if(street?.group.visible)for(const name in street.pools){
+    const pool=street.pools[name],foot=STREET_CONTACTS[name];
+    if(!foot)continue;
+    for(let i=0;i<pool.active;i++){
+      const p=pool.items[pool.slots[i]];
+      if(!nearShadow(p.x,p.z,maxSq))continue;
+      contactShadows.stamp(p.x,Math.max(.082,p.y+.04),p.z,p.rot,foot[0]*(p.sx||1),foot[1]*(p.sz||1),foot[2]);
+    }
+  }
+  contactShadows.end();
+}
 function renderStreetBenchmark(){
   const b=streetBenchmark;
   if(state.raceState!=='menu'||state.online||state.trackId!==b.track||quality.level!==b.quality||renderer.getPixelRatio()!==b.pixelRatio){
@@ -4339,6 +4378,7 @@ function renderStreetBenchmark(){
     if(state.trackId===b.track){camera.position.copy(b.saved.position);camera.quaternion.copy(b.saved.quaternion);camera.fov=b.saved.fov;camera.updateProjectionMatrix();}
     streetBenchmark=null;b.resolve(null);return;
   }
+  updateShadowFrame();
   renderer.render(scene,camera);
   const now=performance.now();
   if(now-b.started<850)return; // shader warmup for each variant
@@ -4454,13 +4494,7 @@ function animate() {
   }
   if (state._photo) updatePhotoCamera(dt); // paused world frozen, orbit cam still frames the shot
   if(street?.group.visible)street.update(camera,scene.fog?.far||420,quality.level);
-  if (player && sunLight) {
-    const x=Math.round(player.mesh.position.x/2)*2,z=Math.round(player.mesh.position.z/2)*2;
-    sunLight.target.position.set(x,0,z);
-    const direction=skyEnvironment?.status==='hdri'&&!['cloudy','studio'].includes(skyEnvironment.mood)?skyEnvironment.info?.direction:null;
-    if(direction)sunLight.position.set(x+direction[0]*150,Math.max(18,direction[1]*150),z+direction[2]*150);
-    else sunLight.position.set(x+55,110,z+105);
-  }
+  updateShadowFrame();
   renderer.render(scene, camera);
 }
 
@@ -4519,6 +4553,7 @@ try {
       motion: { reduced: motionReduced, level: motionLevel, particles: motionParticles ? motionParticles.active : 0, fov: camera.fov, brakeGlow: player.mesh.userData.brakeGlow, steer: player.visualSteer },
       street:street?.stats()||null,
       hdri:skyEnvironment?.debug()||null,
+      shadows:{...shadowRig.debug(),contactCount:contactShadows.mesh.count},
       surfaceDetail:{road:roadMat.normalMap?.image.width||0,anisotropy:roadMat.normalMap?.anisotropy||0,maxAnisotropy:surfaceAnisotropy(),sidewalk:trackGroup.children.some(o=>o.name==='sidewalk'&&o.material.normalMap),wallBatches:(()=>{let n=0;trackGroup.traverse(o=>{if(o.material?.userData.proceduralSurface==='wall')n++;});return n;})()},
       perf: { drawCalls:renderer.info.render.calls, triangles:renderer.info.render.triangles, streetBenchmark:streetBenchmarkResult, qualityLevel: quality.level, fpsEma: Math.round(quality.fpsEma), pixelRatio: renderer ? renderer.getPixelRatio() : null, showFps: !!settings.showFps, heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, webgpu: webgpuProbe },
     };

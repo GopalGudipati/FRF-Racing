@@ -140,19 +140,21 @@ export function weatherSurface(weather) {
 
 // Original panorama: horizon haze, sun disc, broad highlight and layered
 // periodic cloud bands. Generated once per atmosphere, not per frame.
+export function proceduralSunDirection(mood){
+  const elevation=mood==='dusk'||mood==='sunset'?.15:mood==='night'?.30:mood==='rain'||mood==='cloudy'?.40:.32;
+  return [Math.cos(elevation)*Math.cos(.46),Math.sin(elevation),Math.cos(elevation)*Math.sin(.46)];
+}
 export function panoramaTexture(skyHex, sunHex, weather, width=512, height=256) {
   const base=new THREE.Color(skyHex), sun=new THREE.Color(sunHex);
   const zen=base.clone().multiplyScalar(weather==='night'?.28:.45);
   const horizon=base.clone().lerp(new THREE.Color(weather==='night'?0x293653:0xe4d2b5),.29);
   const data=new Uint8Array(width*height*4);
-  const sunElev=weather==='dusk'?.13:weather==='night'?.40:.56;
-  const sunAz=.46;
-  const sx=Math.cos(sunElev)*Math.sin(sunAz),sy=Math.sin(sunElev),sz=Math.cos(sunElev)*Math.cos(sunAz);
+  const [sx,sy,sz]=proceduralSunDirection(weather);
   const ground=new THREE.Color(0x292d31), c=new THREE.Color(),cloudColor=new THREE.Color(weather==='night'?0x7385ae:0xf5e7d6);
   for(let y=0;y<height;y++){
     const el=((y+.5)/height-.5)*Math.PI, h=Math.sin(el), co=Math.cos(el);
     for(let x=0;x<width;x++){
-      const az=((x+.5)/width-.5)*Math.PI*2, dx=co*Math.sin(az),dz=co*Math.cos(az);
+      const az=((x+.5)/width-.5)*Math.PI*2, dx=co*Math.cos(az),dz=co*Math.sin(az);
       c.copy(horizon).lerp(zen,Math.pow(Math.max(0,h),.65));
       if(h<0) c.copy(horizon).lerp(ground,Math.min(1,-h*1.9));
       const dot=dx*sx+h*sy+dz*sz;

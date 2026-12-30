@@ -151,7 +151,8 @@ export class LocalHDRIEnvironment{
     }
     this.pending?.controller.abort();this.pending=null;
     this.key=key;this.mood=mood;this.status='loading';this.info=null;
-    const texture=panoramaTexture(sky,sun,weather);
+    const fallbackWeather=mood==='sunset'?'dusk':mood==='cloudy'?'rain':mood==='night'?'night':'clear';
+    const texture=panoramaTexture(sky,sun,fallbackWeather);
     this.show(texture,texture,indoor);this.release();this.resource={texture};
     const controller=new AbortController();
     const current=()=>!controller.signal.aborted&&this.key===key;
