@@ -506,3 +506,15 @@ and sea water on coast and harbor routes. Low, balanced and high quality use
 14, 20 and 28 depth steps at 32%, 48% and 65% render scale. The game uses
 screen space reflection only: objects outside the view and off-screen geometry
 cannot appear in the reflection. WebGL1 uses the ordinary PBR fallback.
+
+
+### Visible volumetric beams
+
+A depth-aware fullscreen fog pass adds soft, world-fog-colored beams along the
+player headlight at dusk/night and a slow lighthouse sweep over coast/harbor.
+Scene depth samples attenuate the beam behind foreground geometry. A small
+quality-scaled dust point pool drifts along active beam paths. The beam toggle
+is in Settings; four, six or eight ray steps and eight, sixteen or twenty-eight
+dust motes per beam are used at low, balanced and high settings. The existing
+headlight spotlight provides actual illumination on the road; volumetrics add
+the visible in-air scattering and a soft bright hit contribution.
