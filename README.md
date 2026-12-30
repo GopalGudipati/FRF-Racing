@@ -409,3 +409,39 @@ wrapped gradient encoding, color space, anisotropy, shader hooks and
 wall/window/instancing coverage. The browser smoke also asserts the
 live material configuration and checks renderer errors. Actual visual
 quality and performance still require review on target GPU hardware.
+
+### Local CC0 HDRI skies and calibrated ACES lighting
+
+The renderer now selects a local 2K Radiance HDR panorama by the current
+weather and track mood: clear skies, cloud cover, golden hour, starry night,
+and a studio environment for future indoor tracks. Download the free CC0
+files from Poly Haven using the exact asset links/filenames in
+[`client/hdri/README.md`](client/hdri/README.md). Copy them directly into
+`client/hdri/` and reload. Files are deliberately not downloaded by the
+game and are not included in this change; the procedural sky remains a
+working fallback for missing, invalid or unsupported HDR images.
+
+The bounded RGBE decoder handles modern Radiance scanline RLE and flat
+RGBE, converts to linear half-float, calibrates the 85th-percentile
+sky luminance for the selected mood, and limits isolated extreme pixels
+without clipping normal sky values to SDR. The original equirectangular
+HDR is the outdoor background; a GPU-generated PMREM is assigned to
+the scene environment for diffuse lighting and roughness-aware reflections.
+Existing shadow-casting directional light and hemisphere fill are reduced
+when HDR lighting is available to avoid double-lighting, and clear/dusk/night
+directional lights follow the bright region of the panorama. Fog blends
+toward the captured horizon. ACES filmic tone mapping stays enabled with
+weather/track exposure presets (1.00–1.15). Real photographic exposure and
+shadow balance still require review once the files are installed.
+
+Every current race track is outdoors. A future track containing
+`indoor: true` selects the studio environment for lighting and reflections
+only with a neutral opaque background (no outdoor sky). Asynchronous
+weather changes cancel stale HDR requests; only the active HDR and its
+PMREM are retained. Optional HDRIs are cached after use but never block
+offline installation. Existing racing physics and wet-road material
+behavior are unchanged. No external runtime CDN or paid dependencies.
+
+Run `node --test test/hdri-environment.mjs test/offline-shell.mjs` to check
+RGBE decoding, exposure calibration, weather and indoor policy, resource
+cleanup and optional offline caching.

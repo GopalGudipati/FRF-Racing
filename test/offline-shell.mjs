@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const origin = 'https://race.example/';
-function harness({ installFails = false, cached = null, networkFails = false } = {}) {
+function harness({ installFails = false, cached = null, networkFails = false, networkResponse = null } = {}) {
   const listeners = new Map(), deleted = [], installed = [], writes = [];
   let skipped = false, claimed = false, network = 0;
   const cache = {
@@ -27,7 +27,7 @@ function harness({ installFails = false, cached = null, networkFails = false } =
       keys: async () => ['frf-shell-v4', 'frf-shell-v5', 'frf-shell-v6', 'frf-shell-v7', 'frf-shell-v8', 'frf-shell-v9', 'unrelated-app'],
       delete: async key => deleted.push(key),
     },
-    fetch: async () => { network++; if (networkFails) throw Error('offline'); return new Response('network'); },
+    fetch: async () => { network++; if (networkFails) throw Error('offline'); return networkResponse||new Response('network'); },
   });
   const fire = (name, request) => {
     let result;
@@ -48,6 +48,8 @@ test('all shell assets must install before activation', async () => {
   assert.ok(good.installed.includes('./client/race-world.js'));
   assert.ok(good.installed.includes('./client/street-stream.js'));
   assert.ok(good.installed.includes('./client/procedural-surfaces.js'));
+  assert.ok(good.installed.includes('./client/hdri-environment.js'));
+  assert.ok(good.installed.every(url=>!url.endsWith('.hdr')));
   assert.ok(good.installed.includes('./client/model-assets.js'));
   for(const name of ['sport', 'muscle', 'sedan', 'hatch', 'police', 'hotel', 'hotel-tower', 'palm', 'streetlight'])assert.ok(good.installed.includes('./client/models/'+name+'.glb'));
   assert.ok(good.installed.includes('./client/vendor/three.module.min.js'));
@@ -87,4 +89,16 @@ test('missing asset recovers online or returns an explicit offline failure', asy
   assert.equal(online.writes.length, 1);
   const offline = harness({ networkFails: true });
   assert.equal((await offline.fire('fetch', { url: origin + 'game.js', method: 'GET' })).status, 503);
+});
+
+test('optional HDRI is cached only on valid local success and is never mandatory offline',async()=>{
+  const req={url:origin+'client/hdri/kloppenheim_05_puresky_2k.hdr',method:'GET'};
+  const absent=harness({networkResponse:new Response(null,{status:204})});
+  assert.equal((await absent.fire('fetch',req)).status,204);assert.equal(absent.writes.length,0);
+  const present=harness({networkResponse:new Response('rgbe',{headers:{'content-type':'image/vnd.radiance'}})});
+  assert.equal((await present.fire('fetch',req)).status,200);assert.equal(present.writes.length,1);
+  const off=harness({networkFails:true});assert.equal((await off.fire('fetch',req)).status,204);
+  const cached=harness({networkFails:true,cached:new Response('cached HDR')});
+  assert.equal(await (await cached.fire('fetch',req)).text(),'cached HDR');
+  const arbitrary=harness();assert.equal(arbitrary.fire('fetch',{...req,url:origin+'client/hdri/random.hdr'}),undefined);
 });

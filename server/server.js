@@ -51,7 +51,8 @@ const ROOT = path.join(__dirname, '..');
 // New browser assets must be deliberately added here (and to the offline shell).
 const PUBLIC_GAME_FILES = new Set([
   'index.html', 'game.js', 'style.css', 'sw.js', 'manifest.webmanifest',
-  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js', 'client/street-stream.js', 'client/procedural-surfaces.js',
+  'icon.svg', 'privacy.html', 'terms.html', 'client/trackdefs.js', 'client/race-motion.js', 'client/race-visuals.js', 'client/race-world.js', 'client/model-assets.js', 'client/street-stream.js', 'client/procedural-surfaces.js', 'client/hdri-environment.js',
+  'client/hdri/kloppenheim_05_puresky_2k.hdr', 'client/hdri/overcast_soil_puresky_2k.hdr', 'client/hdri/kloppenheim_06_puresky_2k.hdr', 'client/hdri/kloppenheim_02_puresky_2k.hdr', 'client/hdri/studio_small_03_2k.hdr',
   'client/models/sport.glb', 'client/models/muscle.glb', 'client/models/sedan.glb', 'client/models/hatch.glb', 'client/models/police.glb', 'client/models/hotel.glb', 'client/models/hotel-tower.glb', 'client/models/palm.glb', 'client/models/streetlight.glb',
   'assets/icon.png', 'assets/splash.png',
   'client/vendor/three.module.min.js', 'client/vendor/THREE-LICENSE.txt',
@@ -971,9 +972,14 @@ function createServer(opts = {}) {
       }
       const file = path.join(ROOT, rel);
       fs.readFile(file, (err, data) => {
-        if (err) { res.writeHead(404); return res.end('not found'); }
+        if (err) {
+          // Known optional HDRIs may be absent. A no-content response allows
+          // the client fallback without a browser-level missing-file error.
+          if(err.code==='ENOENT'&&rel.startsWith('client/hdri/')&&rel.endsWith('.hdr')){res.writeHead(204,{'Cache-Control':'no-store'});return res.end();}
+          res.writeHead(404); return res.end('not found');
+        }
         const ext = path.extname(file).toLowerCase();
-        const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8' }[ext] || 'application/octet-stream';
+        const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.glb': 'model/gltf-binary', '.hdr': 'image/vnd.radiance', '.txt': 'text/plain; charset=utf-8' }[ext] || 'application/octet-stream';
         // ETag revalidation (Cache-Control stays no-cache: browsers revalidate
         // every load so deploys land instantly, but unchanged files cost a
         // 304 instead of a full re-download) + gzip for larger text assets.
