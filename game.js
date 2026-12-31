@@ -4373,14 +4373,14 @@ const STREET_CONTACTS={palm:[1.6,1.6,.5],streetlight:[1,1,.5],sedan:[3.1,5.6,.65
 const FALLBACK_SUN={day:proceduralSunDirection('day'),sunset:proceduralSunDirection('sunset'),night:proceduralSunDirection('night'),cloudy:proceduralSunDirection('cloudy'),studio:proceduralSunDirection('day')};
 function nearShadow(x,z,maxSq){const dx=x-shadowFocus.x,dz=z-shadowFocus.z;return dx*dx+dz*dz<maxSq;}
 function stampCarContact(grp,maxSq){
-  if(!grp.visible||!nearShadow(grp.position.x,grp.position.z,maxSq))return;
+  if(!grp?.position||!grp.visible||!nearShadow(grp.position.x,grp.position.z,maxSq))return;
   const fade=Math.max(0,1-Math.max(0,grp.position.y)/2.5);
   contactShadows.stamp(grp.position.x,.055,grp.position.z,grp.rotation.y,3.1,5.7,.66*fade);
 }
 function updateShadowFrame(){
-  if(!player||!shadowRig||!contactShadows)return;
+  if(!player?.mesh?.position||!shadowRig||!contactShadows)return;
   const tracked=state._spectator&&remoteCars.get(state._specTargetId);
-  shadowFocus.copy(tracked?.grp.position||player.mesh.position);shadowFocus.y=0;
+  shadowFocus.copy(tracked?.grp?.position||player.mesh.position);shadowFocus.y=0;
   camera.getWorldDirection(shadowLook);shadowFocus.x+=shadowLook.x*8;shadowFocus.z+=shadowLook.z*8;
   const mood=skyEnvironment?.mood||'day';
   const actual=skyEnvironment?.status==='hdri'&&mood!=='cloudy'&&mood!=='studio'?skyEnvironment.info?.direction:null;
@@ -4547,10 +4547,13 @@ function animate() {
   updateShadowFrame();
   const beamList=buildVisibleBeams();
   volumetrics.setBeams(beamList,scene.fog?.color||0xbac8d2,lightDarkness,state.raceTime);
-  volumetrics.render(scene,camera,beamList,state.weather,state.raceTime,!!settings.volumetrics);
+  const reflectionTexture=reflections.render(scene,camera,state.weather,!!raceWorld?.water,!!settings.ssr,true);
+  const bloomTexture=bloom.render(scene,camera,lightDarkness,reflectionTexture);
+  const sceneDepth=reflections.supported?reflections.beauty.depthTexture:null;
+  const volumeTexture=volumetrics.render(scene,camera,beamList,state.weather,state.raceTime,!!settings.volumetrics,bloomTexture||reflectionTexture,sceneDepth,true);
   // Final image pass: depth and camera movement drive blur; DOM HUD is composited
   // by the browser afterward and remains crisp.
-  motionBlur.render(scene,camera,{speed:Math.abs(player?.speedF||0),enabled:!!settings.motionBlur,reduced:motionReduced,active:state.raceState==='racing'&&!state._spectator&&!state._photo,player});
+  motionBlur.render(scene,camera,{speed:Math.abs(player?.speedF||0),enabled:!!settings.motionBlur,reduced:motionReduced,active:state.raceState==='racing'&&!state._spectator&&!state._photo,player,inputTexture:volumeTexture||bloomTexture||reflectionTexture,depthTexture:sceneDepth});
 
 }
 

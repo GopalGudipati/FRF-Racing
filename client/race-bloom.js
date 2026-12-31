@@ -64,7 +64,7 @@ export class SelectiveBloom{
   this.size=new THREE.Vector2();this.passScene=new THREE.Scene();this.passCamera=new THREE.Camera();
   if(!this.supported)return;
   const target=(depthBuffer)=>new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
-  this.beauty=target(true);this.mask=target(true);this.a=target(false);this.b=target(false);
+  this.beauty=target(true);this.mask=target(true);this.a=target(false);this.b=target(false);this.output=target(false);
   this.blur=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:BLOOM_BLUR_GLSL,depthTest:false,depthWrite:false,toneMapped:false,uniforms:{tInput:{value:null},uStep:{value:new THREE.Vector2()},uThreshold:{value:BLOOM_THRESHOLD},uExtract:{value:true}}});
   this.composite=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:BLOOM_COMPOSITE_GLSL,depthTest:false,depthWrite:false,uniforms:{tScene:{value:this.beauty.texture},tGlow:{value:this.b.texture},uStrength:{value:.25}}});
   this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),this.blur);this.quad.frustumCulled=false;this.passScene.add(this.quad);
@@ -81,7 +81,7 @@ export class SelectiveBloom{
   let samples=Math.min(tier.samples,this.renderer.capabilities.maxSamples||0);
   if(samples&&this.renderer.getContext){const gl=this.renderer.getContext();const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);samples=Array.from(supported||[]).filter(n=>n<=samples).sort((a,b)=>b-a)[0]||0;}
   if(this.beauty.samples!==samples){this.beauty.dispose();this.beauty.samples=samples;}
-  this.beauty.setSize(w,h);
+  this.beauty.setSize(w,h);this.output.setSize(w,h);
   for(const target of [this.mask,this.a,this.b])target.setSize(Math.max(1,Math.ceil(w*tier.scale)),Math.max(1,Math.ceil(h*tier.scale)));
  }
  maskMaterial(source){
@@ -96,13 +96,13 @@ export class SelectiveBloom{
   if(m.map!==map){m.map=map;m.needsUpdate=true;}
   return m;
  }
- render(scene,camera,darkness){
+ render(scene,camera,darkness,inputTexture=null,outputTarget=null){
   const r=this.renderer;this.darkness=darkness;
-  if(!this.supported){r.render(scene,camera);return;}
+  if(!this.supported){if(!inputTexture)r.render(scene,camera);return inputTexture;}
   const auto=r.info.autoReset,shadow=r.shadowMap.autoUpdate,bg=scene.background,oldTarget=r.getRenderTarget();
   r.info.autoReset=false;r.info.reset();
   try{
-   r.setRenderTarget(this.beauty);r.render(scene,camera);
+   if(!inputTexture){r.setRenderTarget(this.beauty);r.render(scene,camera);}
    // Preserve occlusion: all opaque geometry renders black in the mask.
    // Transparent non-emitting effects and HUD sprites must not occlude it.
    this.emitterCount=0;this.objects.length=0;this.saved.length=0;
@@ -130,7 +130,10 @@ export class SelectiveBloom{
    u.tInput.value=this.a.texture;u.uExtract.value=false;u.uStep.value.set(0,1.6/this.b.height);
    r.setRenderTarget(this.b);r.render(this.passScene,this.passCamera);
    this.quad.material=this.composite;this.composite.uniforms.uStrength.value=.19+.15*darkness;
-   r.setRenderTarget(oldTarget);r.render(this.passScene,this.passCamera);
+   this.composite.uniforms.tScene.value=inputTexture||this.beauty.texture;
+   const finalTarget=outputTarget|| (inputTexture?this.output:oldTarget);
+   r.setRenderTarget(finalTarget);r.render(this.passScene,this.passCamera);
+   return finalTarget===oldTarget?null:finalTarget.texture;
   }finally{r.setRenderTarget(oldTarget);r.info.autoReset=auto;r.shadowMap.autoUpdate=shadow;scene.background=bg;}
  }
  debug(){return {enabled:this.supported,threshold:BLOOM_THRESHOLD,emitters:this.emitterCount,darkness:this.darkness,scale:BLOOM_TIERS[Math.max(0,this.level)].scale};}

@@ -47,6 +47,7 @@ export class RaceMotionBlur {
  constructor(renderer){
   this.renderer=renderer;this.enabled=renderer.capabilities.isWebGL2;
   this.previous=new THREE.Matrix4();this.hasPrevious=false;this.amount=0;this.applied=false;
+  this.current=new THREE.Matrix4();
   this.playerPoint=new THREE.Vector3();
   if(!this.enabled)return;
   this.target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
@@ -58,10 +59,11 @@ export class RaceMotionBlur {
   this.resize();
  }
  resize(){if(!this.enabled)return;const size=new THREE.Vector2();this.renderer.getDrawingBufferSize(size);this.target.setSize(Math.max(1,size.x),Math.max(1,size.y));this.material.uniforms.uTexel.value.set(1/size.x,1/size.y);}
- render(scene,camera,{speed=0,enabled=true,reduced=false,active=false,player=null}={}){
-  if(!this.enabled||!enabled||reduced||!active||speed<8){this.amount=0;this.hasPrevious=false;this.applied=false;this.renderer.render(scene,camera);return;}
+ render(scene,camera,{speed=0,enabled=true,reduced=false,active=false,player=null,inputTexture=null,depthTexture=null,outputTarget=null}={}){
+  if(!this.enabled){this.amount=0;this.hasPrevious=false;this.applied=false;if(!inputTexture)this.renderer.render(scene,camera);return;}
+  if(!enabled||reduced||!active||speed<8){this.amount=0;this.hasPrevious=false;this.applied=false;if(!inputTexture){this.renderer.render(scene,camera);return;}this.material.uniforms.tScene.value=inputTexture;this.material.uniforms.uEnabled.value=0;this.material.uniforms.uAmount.value=0;const r=this.renderer,oldTarget=r.getRenderTarget();r.setRenderTarget(outputTarget||oldTarget);r.render(this.passScene,this.passCamera);r.setRenderTarget(oldTarget);return;}
   camera.updateMatrixWorld();
-  const vp=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const vp=this.current.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   const speedMix=THREE.MathUtils.clamp((speed-8)/22,0,1);
   this.amount=speedMix;
   const carUv=this.material.uniforms.uCarUv.value;
@@ -69,9 +71,9 @@ export class RaceMotionBlur {
   const r=this.renderer,oldTarget=r.getRenderTarget(),auto=r.info.autoReset;
   r.info.autoReset=false;r.info.reset();
   try{
-   r.setRenderTarget(this.target);r.render(scene,camera);
-   const u=this.material.uniforms;u.uInvProjection.value.copy(camera.projectionMatrix).invert();u.uInvView.value.copy(camera.matrixWorld);u.uPreviousViewProjection.value.copy(this.hasPrevious?this.previous:vp);u.uAmount.value=speedMix;u.uEnabled.value=this.hasPrevious?1:0;
-   r.setRenderTarget(oldTarget);r.render(this.passScene,this.passCamera);
+   if(!inputTexture){r.setRenderTarget(this.target);r.render(scene,camera);inputTexture=this.target.texture;depthTexture=this.target.depthTexture;}
+   const u=this.material.uniforms;u.tScene.value=inputTexture;u.tDepth.value=depthTexture||this.target.depthTexture;u.uInvProjection.value.copy(camera.projectionMatrix).invert();u.uInvView.value.copy(camera.matrixWorld);u.uPreviousViewProjection.value.copy(this.hasPrevious?this.previous:vp);u.uAmount.value=speedMix;u.uEnabled.value=this.hasPrevious?1:0;
+   r.setRenderTarget(outputTarget||oldTarget);r.render(this.passScene,this.passCamera);
    this.previous.copy(vp);this.hasPrevious=true;this.applied=this.hasPrevious;
   }finally{r.setRenderTarget(oldTarget);r.info.autoReset=auto;}
  }

@@ -66,9 +66,9 @@ export class ScreenSpaceReflections{
   this.material.uniforms.uResolution.value.set(this.width,this.height);
   this.material.uniforms.uSteps.value=tier.steps;this.material.uniforms.uStride.value=tier.stride;
  }
- render(scene,camera,weather,water,enabled=true){
+ render(scene,camera,weather,water,enabled=true,chain=false){
   this.surfaceCount=0;this.lastWet=weather==='rain'?1:weather==='dusk'?.18:0;
-  if(!this.supported||!enabled){this.renderer.render(scene,camera);return;}
+  if(!this.supported){if(!chain)this.renderer.render(scene,camera);return null;}
   const r=this.renderer,original=r.getRenderTarget(),auto=r.info.autoReset;
   const oldOverride=scene.overrideMaterial;
   try{
@@ -76,7 +76,10 @@ export class ScreenSpaceReflections{
    scene.overrideMaterial=null;
    r.setRenderTarget(this.beauty);r.render(scene,camera);
    const depth=this.beauty.depthTexture;
-   if(!depth){r.setRenderTarget(original);r.render(scene,camera);return;}
+   if(!enabled||!depth){
+    if(chain)return this.beauty.texture;
+    r.setRenderTarget(original);r.render(scene,camera);return null;
+   }
    this.material.uniforms.tDepth.value=depth;
    this.material.uniforms.uInvProjection.value.copy(camera.projectionMatrix).invert();
    camera.updateMatrixWorld();this.material.uniforms.uInvView.value.copy(camera.matrixWorld);
@@ -84,7 +87,8 @@ export class ScreenSpaceReflections{
    this.material.uniforms.uWetness.value=water?Math.max(rain,.56):rain;
    this.surfaceCount=rain>0||water?1:0;
    r.setRenderTarget(this.reflected);r.render(this.scene,this.camera);
-   r.setRenderTarget(original);r.render(this.scene,this.camera);
+   if(chain)return this.reflected.texture;
+   r.setRenderTarget(original);r.render(this.scene,this.camera);return null;
   }finally{scene.overrideMaterial=oldOverride;r.setRenderTarget(original);r.info.autoReset=auto;}
  }
  debug(){return {enabled:this.supported,resolution:[this.width,this.height],steps:REFLECTION_TIERS[this.level].steps,roughnessBlur:true,fresnel:true,surfaces:this.surfaceCount,wetness:this.lastWet};}
