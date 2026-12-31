@@ -101,7 +101,9 @@ function nativeBackButton() {
     });
   } catch (e) {}
 }
-const PIXEL_RATIOS = [Math.min(devicePixelRatio || 1, 1.5), Math.min(devicePixelRatio || 1, 1.25), Math.min(devicePixelRatio || 1, 1)];
+// High quality modestly supersamples 1x displays while keeping a hard GPU
+// budget on dense mobile screens. Auto can step down through the same tiers.
+const PIXEL_RATIOS = [Math.min(Math.max(devicePixelRatio || 1, 1.25), 1.75), Math.min(devicePixelRatio || 1, 1.25), Math.min(devicePixelRatio || 1, 1)];
 function applyQuality() {
   if (renderer) {
     renderer.setPixelRatio(PIXEL_RATIOS[quality.level]);
