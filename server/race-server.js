@@ -365,6 +365,7 @@ class RaceRoom {
       for (const r of this.racers.values()) {
         if (r.isBot) this.stepBot(r); else this.stepHuman(r);
       }
+      this.resolveCarContacts();
       this.checkPickups();
       if (this.mode === 'elimination') this.stepElimination();
       if (this.mode === 'pursuit') this.stepPursuit();
@@ -524,6 +525,47 @@ class RaceRoom {
           r.lastRampHit = this.simTime; r.airborne = true; r.airTime = 0;
           r.vy = 6.5 + Math.max(0, r.speedF) * 0.24;
           break;
+        }
+      }
+    }
+  }
+
+  // Gentle body contacts keep cars from occupying the same space without
+  // stopping the field. Bots act as soft obstacles; human pairs share the push.
+  resolveCarContacts() {
+    const cars = [...this.racers.values()].filter(r => !r.eliminated && !r.finished);
+    const contactDistance = 4.6, contactDistanceSq = contactDistance * contactDistance;
+    for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i], b = cars[j];
+      if (a.isBot && b.isBot) continue; // bot pacing already spaces the offline field
+      if (Math.abs((a.y || 0) - (b.y || 0)) > 1.35) continue;
+      let dx = b.x - a.x, dz = b.z - a.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= contactDistanceSq) continue;
+      let distance = Math.sqrt(d2);
+      if (distance < 0.001) { dx = Math.cos(a.yaw); dz = -Math.sin(a.yaw); distance = 1; }
+      else { dx /= distance; dz /= distance; }
+      const push = Math.min((contactDistance - distance) * 0.5, 0.35);
+      const relative = (b.vx - a.vx) * dx + (b.vz - a.vz) * dz;
+      const staleHuman = (!a.isBot && a.inputAgeTicks > 22) || (!b.isBot && b.inputAgeTicks > 22);
+      const impulse = !staleHuman && relative < 0 ? Math.min(1.6, -relative * 0.12) : 0;
+
+      if (a.isBot) {
+        b.x += dx * push * 2; b.z += dz * push * 2;
+        if (impulse) { b.vx += dx * impulse; b.vz += dz * impulse; }
+        b.speedF = b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw);
+      } else if (b.isBot) {
+        a.x -= dx * push * 2; a.z -= dz * push * 2;
+        if (impulse) { a.vx -= dx * impulse; a.vz -= dz * impulse; }
+        a.speedF = a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw);
+      } else {
+        a.x -= dx * push; a.z -= dz * push;
+        b.x += dx * push; b.z += dz * push;
+        if (impulse) {
+          a.vx -= dx * impulse; a.vz -= dz * impulse;
+          b.vx += dx * impulse; b.vz += dz * impulse;
+          a.speedF = a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw);
+          b.speedF = b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw);
         }
       }
     }

@@ -547,7 +547,9 @@ function buildCheckpointGates() {
   const poleMat = surfaceMaterial('gatePole',{color:0x8899bb});
   for (let k = 1; k < 8; k++) {
     const idx = Math.floor(SAMPLES * k / 8), p = samples[idx], n = normalOf(tangents[idx]);
-    const mat = surfaceMaterial('gateGlass',{color:0x22d3ee,transparent:true,opacity:.28,emissive:0x0a4a55});
+    // The pulsing glass beam must not write depth; otherwise a semi-transparent
+    // gate can mask later gate faces and shimmer as the camera moves.
+    const mat = surfaceMaterial('gateGlass',{color:0x22d3ee,transparent:true,opacity:.28,depthWrite:false,emissive:0x0a4a55});
     const grp = new THREE.Group();
     for (const s of [1, -1]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 4.2, 8), poleMat);
@@ -556,6 +558,7 @@ function buildCheckpointGates() {
     }
     const bar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2 + 1, 0.45, 0.3), mat);
     bar.position.set(p.x, 4.1, p.z); bar.rotation.y = yawOf(tangents[idx]) + Math.PI / 2;
+    bar.renderOrder = 1;
     grp.add(bar);
     trackGroup.add(grp);
     checkpointGates.push({ k, mat });
@@ -2030,6 +2033,36 @@ function updateAI(dt) {
       r.finished = true;
       const remain = r.s - prevProgress;
       r.finishTime = state.raceTime - (remain > 0 ? (remain / target) : 0);
+    }
+  }
+}
+
+// Soft practice-race contacts: separate the player from a bot and deflect only
+// a little of the closing velocity. Cars stay driveable and never take damage.
+function resolvePracticeCarContacts() {
+  if (!player || state.online || state.mode === 'timetrial' || state.raceState !== 'racing') return;
+  const contactDistance = 4.6, contactDistanceSq = contactDistance * contactDistance;
+  for (const other of racers) {
+    if (other === player || other.isPlayer || other.finished || other.eliminated) continue;
+    if (Math.abs((player.mesh.position.y || 0) - (other.mesh.position.y || 0)) > 1.35) continue;
+    let dx = player.mesh.position.x - other.mesh.position.x;
+    let dz = player.mesh.position.z - other.mesh.position.z;
+    let d2 = dx * dx + dz * dz;
+    if (d2 >= contactDistanceSq) continue;
+    let distance = Math.sqrt(d2);
+    if (distance < 0.001) {
+      dx = Math.cos(player.yaw); dz = -Math.sin(player.yaw); distance = 1;
+    } else { dx /= distance; dz /= distance; }
+    const push = Math.min((contactDistance - distance) * 0.8, 0.42);
+    player.mesh.position.x += dx * push;
+    player.mesh.position.z += dz * push;
+    const otherVx = Math.sin(other.yaw) * other.speedF;
+    const otherVz = Math.cos(other.yaw) * other.speedF;
+    const closing = (player.vel.x - otherVx) * dx + (player.vel.z - otherVz) * dz;
+    if (closing < 0) {
+      const impulse = Math.min(1.6, -closing * 0.12);
+      player.vel.x += dx * impulse;
+      player.vel.z += dz * impulse;
     }
   }
 }
@@ -4499,7 +4532,7 @@ function animate() {
     updatePlayer(dt);
     // After player finishes, let the rest of the field keep rolling behind results.
     // Online, the field is simulated by the server — only send inputs + predict.
-    if (!state.online) { if (state.mode !== 'timetrial') updateAI(dt); updateStandings(); }
+    if (!state.online) { if (state.mode !== 'timetrial') { updateAI(dt); resolvePracticeCarContacts(); } updateStandings(); }
     if (!state.online && state.mode === 'elimination' && state.raceState === 'racing' && state.raceTime >= elimNextAt) {
       elimNextAt += 20;
       const alive = racers.filter(r => !r.finished && !r.eliminated);
