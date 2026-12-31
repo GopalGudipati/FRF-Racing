@@ -547,7 +547,8 @@ class RaceRoom {
       else { dx /= distance; dz /= distance; }
       const push = Math.min((contactDistance - distance) * 0.5, 0.35);
       const relative = (b.vx - a.vx) * dx + (b.vz - a.vz) * dz;
-      const impulse = relative < 0 ? Math.min(1.6, -relative * 0.12) : 0;
+      const staleHuman = (!a.isBot && a.inputAgeTicks > 22) || (!b.isBot && b.inputAgeTicks > 22);
+      const impulse = !staleHuman && relative < 0 ? Math.min(1.6, -relative * 0.12) : 0;
 
       if (a.isBot) {
         b.x += dx * push * 2; b.z += dz * push * 2;
