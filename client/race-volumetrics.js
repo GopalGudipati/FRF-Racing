@@ -9,7 +9,7 @@ export function dustPosition(seed,time,origin,dir,length){
 }
 export const VOLUME_GLSL=`
 precision highp float;varying vec2 vUv;uniform sampler2D tScene,tDepth;uniform mat4 uInvProjection,uInvView,uLightViewProjection;
-uniform vec3 uLightView;uniform vec3 uFogColor;uniform float uIntensity,uSteps,uDensity,uPhase,uMaxDistance;
+uniform vec3 uLightView,uBeamAxis;uniform vec3 uFogColor;uniform float uIntensity,uSteps,uDensity,uPhase,uMaxDistance;
 float sceneDepth(vec2 uv){return texture2D(tDepth,uv).r;}
 vec3 reconstruct(vec2 uv,float d){vec4 q=uInvProjection*vec4(uv*2.-1.,d*2.-1.,1.);return q.xyz/q.w;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}

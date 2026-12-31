@@ -5,6 +5,7 @@ import { buildWorld, pavedRibbonGeometry, applyWorldQuality } from './client/rac
 import { SelectiveBloom, LampSpill, darknessFor, policeLevel, smoothLight, setEmitterDarkness } from './client/race-bloom.js';
 import { ScreenSpaceReflections } from './client/race-reflections.js';
 import { VolumetricBeams, projectedBeam } from './client/race-volumetrics.js';
+import { RaceMotionBlur } from './client/race-motion-blur.js';
 import { ShadowRig, ContactShadows, installContactHardeningShadows } from './client/race-shadows.js';
 import { createStreet } from './client/street-stream.js';
 import { applyProceduralSurface,setSurfaceAnisotropy,surfaceAnisotropy } from './client/procedural-surfaces.js';
@@ -36,7 +37,7 @@ const DOM_IDS = ['game-container', 'loadError', 'hud', 'menu', 'results', 'pause
   'wrongWay', 'minimap', 'modeTxt', 'boostFx', 'motionFx', 'motionSelect', 'resultsTitle', 'resultsSummary', 'resultSaved', 'onlineStatus',
   'findRaceBtn', 'practiceBtn', 'practiceDifficulty', 'trackSelect', 'weatherSelect', 'lapsSelect', 'regionSelect', 'nameInput', 'swatches', 'lobbyList',
   'helpBtn', 'helpPanel', 'historyBtn', 'historyBox', 'resumeBtn', 'restartBtn', 'quitBtn', 'againBtn', 'rematchBtn', 'rematchStatus',
-  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'reflectionsToggle', 'volumetricsToggle', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
+  'driveOnBtn', 'menuBtn', 'profileBox', 'boardBtn', 'boardBox', 'statsBtn', 'statsBox', 'garageBtn', 'garageBox', 'partyBtn', 'partyBox', 'careerBtn', 'careerBox', 'installBtn', 'watchBtn', 'watchBox', 'dailyLine', 'settingsBtn', 'settingsMenu', 'qualitySelect', 'reflectionsToggle', 'volumetricsToggle', 'motionBlurToggle', 'camSelect', 'muteToggle', 'settingsClose', 'loginEmail', 'loginPass', 'loginBtn', 'registerBtn', 'roomCode', 'createRoomBtn', 'joinRoomBtn', 'keyBindList', 'keyBindReset', 'arrowLayer', 'editorBtn', 'editorPanel', 'editorCount', 'editorUndoBtn', 'editorClearBtn', 'editorNameInput', 'editorSaveBtn', 'editorShareBtn', 'shareCodeOutput', 'importCodeInput', 'editorImportBtn', 'editorLib', 'editorRaceBtn', 'editorExitBtn', 'customTrackOpt', 'zoomRange', 'zoomVal', 'rotateFsBtn', 'photoBar', 'photoSaveBtn', 'photoExitBtn', 'volEngineRange', 'volMusicRange', 'volSfxRange', 'fpsCard', 'fpsTxt', 'fpsToggle', 'feedbackBtn', 'feedbackBox', 'feedbackCategory', 'feedbackRating', 'feedbackMessage', 'feedbackSubmit', 'feedbackStatus', 'clubsBtn', 'clubsBox', 'clubNameInput', 'clubTagInput', 'clubCreateBtn', 'clubJoinTagInput', 'clubJoinBtn', 'clubBoardBtn', 'clubStatus', 'clubInfo', 'clubBoard', 'specTelemetry', 'specName', 'specStats', 'cupBtn', 'cupBox', 'deleteAccountBtn', 'driverDash', 'driverWheel', 'trackPreview', 'trackPreviewName', 'hudScaleSelect', 'hitFlash', 'hudPauseBtn'];
 function cacheDom() {
   for (const id of DOM_IDS) el[id] = $(id);
   el.resultsBody = document.querySelector('#resultsTable tbody');
@@ -152,7 +153,7 @@ try { const w0 = localStorage.getItem('frf_weather'); if (WEATHERS[w0]) state.we
 /* ============================== Three.js setup ============================== */
 let renderer, scene, camera, curve, trackLen, segLen, samples = [], tangents = [], curveFactor = [];
 let sunLight = null, hemiLight = null, groundMat = null, roadMat = null, skyEnvironment = null; // per-track atmosphere refs
-let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null,reflections=null,volumetrics=null;
+let shadowRig=null,contactShadows=null,bloom=null,lampSpill=null,reflections=null,volumetrics=null,motionBlur=null;
 let lightDarkness=darknessFor(state.weather),sunTarget=0,hemiTarget=0,lightingReady=false;
 const sunColorTarget=new THREE.Color();
 let trackGripFactor = 1; // per-track grip (ice < 1); set in buildTrack
@@ -212,6 +213,7 @@ function initThree() {
   bloom=new SelectiveBloom(renderer);bloom.setQuality(quality.level);
   reflections=new ScreenSpaceReflections(renderer);reflections.setQuality(quality.level);
   volumetrics=new VolumetricBeams(renderer,scene);volumetrics.setQuality(quality.level);
+  motionBlur=new RaceMotionBlur(renderer);
   lampSpill=new LampSpill(scene);
 
   addEventListener('resize', () => {
@@ -219,7 +221,7 @@ function initThree() {
     camera.fov = camera.aspect < 1 ? 74 : 62; // widen portrait phones so grid neighbours don't fill the frame
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();reflections?.resize();volumetrics?.resize();
+    motionParticles.setViewport(innerHeight, renderer.getPixelRatio());bloom?.resize();reflections?.resize();volumetrics?.resize();motionBlur?.resize();
   });
 }
 
@@ -1450,7 +1452,7 @@ function beep(freq = 440, dur = 0.12, vol = 0.16, type = 'square') {
   } catch (e) {}
 }
 /* Persisted settings (localStorage): quality cap, default camera, mute. */
-const settings = { motion: 'auto', practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1, ssr: true, volumetrics: true };
+const settings = { motion: 'auto', motionBlur: true, practiceDifficulty: 'standard', quality: 'auto', cam: 0, zoom: 1, volEngine: 1, volMusic: 1, volSfx: 1, muted: false, showFps: false, hudScale: 1, ssr: true, volumetrics: true };
 function loadSettings() {
   try { Object.assign(settings, JSON.parse(localStorage.getItem('frf_settings') || '{}')); } catch (e) {}
   settings.practiceDifficulty = normalizePracticeDifficulty(settings.practiceDifficulty);
@@ -1468,6 +1470,7 @@ function loadSettings() {
   settings.showFps = !!settings.showFps;
   settings.ssr = settings.ssr !== false;
   settings.volumetrics=settings.volumetrics!==false;
+  settings.motionBlur=settings.motionBlur!==false;
   applyFpsVisibility();
   if (![0.85, 1, 1.2].includes(settings.hudScale)) settings.hudScale = 1;
   applyHudScale();
@@ -1565,6 +1568,7 @@ function syncSettingsUI() {
   if (el.qualitySelect) el.qualitySelect.value = settings.quality;
   if (el.reflectionsToggle) el.reflectionsToggle.checked = settings.ssr;
   if(el.volumetricsToggle)el.volumetricsToggle.checked=settings.volumetrics;
+  if(el.motionBlurToggle)el.motionBlurToggle.checked=settings.motionBlur;
   if (el.motionSelect) el.motionSelect.value = settings.motion;
   if (el.camSelect) el.camSelect.value = String(settings.cam);
   if (el.muteToggle) el.muteToggle.textContent = state.muted ? '🔇 MUTED' : '🔊 SOUND ON';
@@ -2288,10 +2292,16 @@ function updateCamera(dt) {
     camera.position.y += Math.sin(cameraRig.phase * 61) * magnitude * 0.45;
     camera.position.z += Math.cos(cameraRig.phase * 39) * magnitude;
   }
+  if(settings.motionBlur&&!motionReduced&&state.raceState==='racing'&&player&&camMode<=2){
+    const speedShake=clamp((Math.abs(player.speedF)-12)/24,0,1)*.018;
+    camera.position.x+=Math.sin(cameraRig.phase*18)*speedShake;
+    camera.position.y+=Math.cos(cameraRig.phase*15)*speedShake*.45;
+  }
   state.shake = motionReduced ? 0 : state.shake * Math.exp(-6 * dt);
   camera.lookAt(cameraRig.look);
   const baseFov = camMode === 5 ? 78 : (camera.aspect < 1 ? 74 : 62);
-  const targetFov = baseFov + (camMode <= 2 ? motionTarget.fov : 0);
+  const speedFov=settings.motionBlur&&!motionReduced&&player&&camMode<=2?clamp((Math.abs(player.speedF)-12)/28,0,1)*2.4:0;
+  const targetFov = baseFov + (camMode <= 2 ? motionTarget.fov + speedFov : 0);
   if (Math.abs(camera.fov - targetFov) > 0.025) {
     camera.fov = dampMotion(camera.fov, targetFov, 6, dt);
     camera.updateProjectionMatrix();
@@ -4233,6 +4243,7 @@ function wireMenu() {
   $('qualitySelect').addEventListener('change', ev => { settings.quality = ev.target.value; applyQualitySetting(); saveSettings(); });
   el.reflectionsToggle?.addEventListener('change',ev=>{settings.ssr=!!ev.target.checked;saveSettings();});
   el.volumetricsToggle?.addEventListener('change',ev=>{settings.volumetrics=!!ev.target.checked;saveSettings();});
+  el.motionBlurToggle?.addEventListener('change',ev=>{settings.motionBlur=!!ev.target.checked;motionBlur?.reset?.();saveSettings();});
   el.motionSelect.addEventListener('change', ev => {
     settings.motion = ev.target.value === 'reduced' ? 'reduced' : 'auto';
     syncMotionPreference(); saveSettings();
@@ -4537,6 +4548,9 @@ function animate() {
   const beamList=buildVisibleBeams();
   volumetrics.setBeams(beamList,scene.fog?.color||0xbac8d2,lightDarkness,state.raceTime);
   volumetrics.render(scene,camera,beamList,state.weather,state.raceTime,!!settings.volumetrics);
+  // Final image pass: depth and camera movement drive blur; DOM HUD is composited
+  // by the browser afterward and remains crisp.
+  motionBlur.render(scene,camera,{speed:Math.abs(player?.speedF||0),enabled:!!settings.motionBlur,reduced:motionReduced,active:state.raceState==='racing'&&!state._spectator&&!state._photo,player});
 
 }
 
